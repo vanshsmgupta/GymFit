@@ -42,6 +42,7 @@ export default function Defaulters() {
   const [selectedMember, setSelectedMember] = useState<Member | null>(null);
   const [selectedPlan, setSelectedPlan] = useState<'monthly' | 'quarterly' | 'yearly'>('monthly');
   const [renewAmount, setRenewAmount] = useState('');
+  const [amountInputVisible, setAmountInputVisible] = useState(false);
 
   const fetchDefaulters = async () => {
     try {
