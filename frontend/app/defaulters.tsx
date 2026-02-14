@@ -519,10 +519,8 @@ const styles = StyleSheet.create({
     color: '#8E8E93',
     marginRight: 8,
   },
-  amountInput: {
+  amountTextInput: {
     flex: 1,
-  },
-  amountInputText: {
     fontSize: 18,
     color: '#FFFFFF',
   },
