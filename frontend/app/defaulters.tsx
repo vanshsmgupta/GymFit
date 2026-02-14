@@ -270,29 +270,14 @@ export default function Defaulters() {
             <Text style={styles.inputLabel}>Amount Received</Text>
             <View style={styles.amountInputContainer}>
               <Text style={styles.currencySymbol}>$</Text>
-              <View style={styles.amountInput}>
-                <Text
-                  style={styles.amountInputText}
-                  onPress={() => {
-                    Alert.prompt(
-                      'Enter Amount',
-                      'Enter the amount received',
-                      [
-                        { text: 'Cancel', style: 'cancel' },
-                        {
-                          text: 'OK',
-                          onPress: (value) => setRenewAmount(value || ''),
-                        },
-                      ],
-                      'plain-text',
-                      renewAmount,
-                      'numeric'
-                    );
-                  }}
-                >
-                  {renewAmount || 'Tap to enter amount'}
-                </Text>
-              </View>
+              <TextInput
+                style={styles.amountTextInput}
+                value={renewAmount}
+                onChangeText={setRenewAmount}
+                placeholder="Enter amount"
+                placeholderTextColor="#8E8E93"
+                keyboardType="numeric"
+              />
             </View>
           </ScrollView>
         </View>
