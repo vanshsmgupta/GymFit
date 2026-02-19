@@ -1,0 +1,493 @@
+import React, { useState, useCallback } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  FlatList,
+  TouchableOpacity,
+  RefreshControl,
+  ActivityIndicator,
+  Modal,
+  TextInput,
+  Alert,
+  ScrollView,
+  KeyboardAvoidingView,
+  Platform,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from 'expo-router';
+import axios from 'axios';
+
+const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
+
+interface InventoryItem {
+  id: string;
+  product_name: string;
+  category: string;
+  stock_quantity: number;
+  cost_price: number;
+  selling_price: number;
+  cover_price: number;
+}
+
+export default function InventoryScreen() {
+  const [inventory, setInventory] = useState<InventoryItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [modalVisible, setModalVisible] = useState(false);
+  const [sellModalVisible, setSellModalVisible] = useState(false);
+  const [editingItem, setEditingItem] = useState<InventoryItem | null>(null);
+  const [selectedItem, setSelectedItem] = useState<InventoryItem | null>(null);
+  const [formData, setFormData] = useState({
+    product_name: '',
+    category: '',
+    stock_quantity: '',
+    cost_price: '',
+    selling_price: '',
+    cover_price: '',
+  });
+  const [saleData, setSaleData] = useState({
+    quantity: '1',
+    customer_name: '',
+  });
+
+  const fetchInventory = async () => {
+    try {
+      const response = await axios.get(`${BACKEND_URL}/api/inventory`);
+      setInventory(response.data);
+    } catch (error) {
+      console.error('Error fetching inventory:', error);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  };
+
+  useFocusEffect(
+    useCallback(() => {
+      fetchInventory();
+    }, [])
+  );
+
+  const onRefresh = () => {
+    setRefreshing(true);
+    fetchInventory();
+  };
+
+  const openAddModal = () => {
+    setEditingItem(null);
+    setFormData({
+      product_name: '',
+      category: '',
+      stock_quantity: '',
+      cost_price: '',
+      selling_price: '',
+      cover_price: '',
+    });
+    setModalVisible(true);
+  };
+
+  const openEditModal = (item: InventoryItem) => {
+    setEditingItem(item);
+    setFormData({
+      product_name: item.product_name,
+      category: item.category,
+      stock_quantity: item.stock_quantity.toString(),
+      cost_price: item.cost_price.toString(),
+      selling_price: item.selling_price.toString(),
+      cover_price: item.cover_price.toString(),
+    });
+    setModalVisible(true);
+  };
+
+  const openSellModal = (item: InventoryItem) => {
+    setSelectedItem(item);
+    setSaleData({ quantity: '1', customer_name: '' });
+    setSellModalVisible(true);
+  };
+
+  const handleSave = async () => {
+    if (!formData.product_name || !formData.category) {
+      Alert.alert('Error', 'Please fill in required fields');
+      return;
+    }
+
+    try {
+      const payload = {
+        product_name: formData.product_name,
+        category: formData.category,
+        stock_quantity: parseInt(formData.stock_quantity) || 0,
+        cost_price: parseFloat(formData.cost_price) || 0,
+        selling_price: parseFloat(formData.selling_price) || 0,
+        cover_price: parseFloat(formData.cover_price) || 0,
+      };
+
+      if (editingItem) {
+        await axios.put(`${BACKEND_URL}/api/inventory/${editingItem.id}`, payload);
+      } else {
+        await axios.post(`${BACKEND_URL}/api/inventory`, payload);
+      }
+
+      setModalVisible(false);
+      fetchInventory();
+    } catch (error) {
+      Alert.alert('Error', 'Failed to save item');
+    }
+  };
+
+  const handleSell = async () => {
+    if (!selectedItem) return;
+
+    const qty = parseInt(saleData.quantity) || 0;
+    if (qty <= 0) {
+      Alert.alert('Error', 'Please enter valid quantity');
+      return;
+    }
+
+    if (qty > selectedItem.stock_quantity) {
+      Alert.alert('Error', 'Insufficient stock');
+      return;
+    }
+
+    try {
+      await axios.post(`${BACKEND_URL}/api/sales`, {
+        inventory_id: selectedItem.id,
+        quantity: qty,
+        customer_name: saleData.customer_name || null,
+      });
+
+      setSellModalVisible(false);
+      fetchInventory();
+      Alert.alert('Success', 'Sale recorded successfully');
+    } catch (error) {
+      Alert.alert('Error', 'Failed to record sale');
+    }
+  };
+
+  const handleDelete = (item: InventoryItem) => {
+    Alert.alert(
+      'Delete Item',
+      `Are you sure you want to delete ${item.product_name}?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await axios.delete(`${BACKEND_URL}/api/inventory/${item.id}`);
+              fetchInventory();
+            } catch (error) {
+              Alert.alert('Error', 'Failed to delete item');
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const getCategoryIcon = (category: string): keyof typeof Ionicons.glyphMap => {
+    const cat = category.toLowerCase();
+    if (cat.includes('protein') || cat.includes('supplement')) return 'nutrition';
+    if (cat.includes('shaker') || cat.includes('bottle')) return 'water';
+    if (cat.includes('supporter') || cat.includes('gear')) return 'fitness';
+    return 'cube';
+  };
+
+  const getStockColor = (qty: number) => {
+    if (qty === 0) return '#FF3B30';
+    if (qty < 5) return '#FF9500';
+    return '#34C759';
+  };
+
+  const profit = parseFloat(formData.selling_price || '0') - parseFloat(formData.cost_price || '0');
+  const profitMargin = parseFloat(formData.cost_price || '0') > 0
+    ? ((profit / parseFloat(formData.cost_price || '1')) * 100).toFixed(1)
+    : '0';
+
+  const renderItem = ({ item }: { item: InventoryItem }) => {
+    const itemProfit = item.selling_price - item.cost_price;
+
+    return (
+      <View style={styles.itemCard}>
+        <View style={styles.itemHeader}>
+          <View style={styles.itemIconContainer}>
+            <Ionicons name={getCategoryIcon(item.category)} size={24} color="#FF6B35" />
+          </View>
+          <View style={styles.itemInfo}>
+            <Text style={styles.itemName}>{item.product_name}</Text>
+            <Text style={styles.itemCategory}>{item.category}</Text>
+          </View>
+          <View style={[styles.stockBadge, { backgroundColor: getStockColor(item.stock_quantity) + '20' }]}>
+            <Text style={[styles.stockText, { color: getStockColor(item.stock_quantity) }]}>
+              {item.stock_quantity} in stock
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.priceRow}>
+          <View style={styles.priceItem}>
+            <Text style={styles.priceLabel}>Cost</Text>
+            <Text style={styles.priceValue}>${item.cost_price}</Text>
+          </View>
+          <View style={styles.priceItem}>
+            <Text style={styles.priceLabel}>Selling</Text>
+            <Text style={[styles.priceValue, { color: '#34C759' }]}>${item.selling_price}</Text>
+          </View>
+          <View style={styles.priceItem}>
+            <Text style={styles.priceLabel}>MRP</Text>
+            <Text style={styles.priceValue}>${item.cover_price}</Text>
+          </View>
+          <View style={styles.priceItem}>
+            <Text style={styles.priceLabel}>Profit</Text>
+            <Text style={[styles.priceValue, { color: itemProfit >= 0 ? '#34C759' : '#FF3B30' }]}>
+              ${itemProfit.toFixed(2)}
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.itemActions}>
+          <TouchableOpacity style={styles.itemActionBtn} onPress={() => openEditModal(item)}>
+            <Ionicons name="pencil" size={18} color="#FF6B35" />
+            <Text style={styles.itemActionText}>Edit</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.itemActionBtn, styles.sellBtn]}
+            onPress={() => openSellModal(item)}
+            disabled={item.stock_quantity === 0}
+          >
+            <Ionicons name="cart" size={18} color={item.stock_quantity > 0 ? '#34C759' : '#8E8E93'} />
+            <Text style={[styles.itemActionText, { color: item.stock_quantity > 0 ? '#34C759' : '#8E8E93' }]}>Sell</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={[styles.itemActionBtn, styles.deleteBtn]} onPress={() => handleDelete(item)}>
+            <Ionicons name="trash" size={18} color="#FF3B30" />
+            <Text style={[styles.itemActionText, { color: '#FF3B30' }]}>Delete</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  };
+
+  if (loading) {
+    return (
+      <View style={styles.loadingContainer}>
+        <ActivityIndicator size="large" color="#FF6B35" />
+      </View>
+    );
+  }
+
+  return (
+    <SafeAreaView style={styles.container} edges={['bottom']}>
+      <FlatList
+        data={inventory}
+        renderItem={renderItem}
+        keyExtractor={(item) => item.id}
+        contentContainerStyle={styles.listContent}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FF6B35" />
+        }
+        ListEmptyComponent={
+          <View style={styles.emptyContainer}>
+            <Ionicons name="cube-outline" size={64} color="#38383A" />
+            <Text style={styles.emptyText}>No inventory items</Text>
+            <Text style={styles.emptySubText}>Add products to track stock and sales</Text>
+          </View>
+        }
+      />
+
+      <TouchableOpacity style={styles.fab} onPress={openAddModal}>
+        <Ionicons name="add" size={32} color="#FFFFFF" />
+      </TouchableOpacity>
+
+      {/* Add/Edit Modal */}
+      <Modal visible={modalVisible} animationType="slide" presentationStyle="pageSheet">
+        <KeyboardAvoidingView style={styles.modalContainer} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+          <View style={styles.modalHeader}>
+            <TouchableOpacity onPress={() => setModalVisible(false)}>
+              <Text style={styles.modalCancel}>Cancel</Text>
+            </TouchableOpacity>
+            <Text style={styles.modalTitle}>{editingItem ? 'Edit Item' : 'Add Item'}</Text>
+            <TouchableOpacity onPress={handleSave}>
+              <Text style={styles.modalSave}>Save</Text>
+            </TouchableOpacity>
+          </View>
+
+          <ScrollView style={styles.modalContent}>
+            <Text style={styles.inputLabel}>Product Name *</Text>
+            <TextInput
+              style={styles.input}
+              value={formData.product_name}
+              onChangeText={(text) => setFormData({ ...formData, product_name: text })}
+              placeholder="e.g., Whey Protein 1kg"
+              placeholderTextColor="#8E8E93"
+            />
+
+            <Text style={styles.inputLabel}>Category *</Text>
+            <TextInput
+              style={styles.input}
+              value={formData.category}
+              onChangeText={(text) => setFormData({ ...formData, category: text })}
+              placeholder="e.g., Protein, Shaker, Supporter"
+              placeholderTextColor="#8E8E93"
+            />
+
+            <Text style={styles.inputLabel}>Stock Quantity</Text>
+            <TextInput
+              style={styles.input}
+              value={formData.stock_quantity}
+              onChangeText={(text) => setFormData({ ...formData, stock_quantity: text })}
+              placeholder="0"
+              placeholderTextColor="#8E8E93"
+              keyboardType="numeric"
+            />
+
+            <Text style={styles.inputLabel}>Cost Price (Buying)</Text>
+            <TextInput
+              style={styles.input}
+              value={formData.cost_price}
+              onChangeText={(text) => setFormData({ ...formData, cost_price: text })}
+              placeholder="0.00"
+              placeholderTextColor="#8E8E93"
+              keyboardType="numeric"
+            />
+
+            <Text style={styles.inputLabel}>Selling Price</Text>
+            <TextInput
+              style={styles.input}
+              value={formData.selling_price}
+              onChangeText={(text) => setFormData({ ...formData, selling_price: text })}
+              placeholder="0.00"
+              placeholderTextColor="#8E8E93"
+              keyboardType="numeric"
+            />
+
+            <Text style={styles.inputLabel}>Cover Price (MRP)</Text>
+            <TextInput
+              style={styles.input}
+              value={formData.cover_price}
+              onChangeText={(text) => setFormData({ ...formData, cover_price: text })}
+              placeholder="0.00"
+              placeholderTextColor="#8E8E93"
+              keyboardType="numeric"
+            />
+
+            <View style={styles.profitPreview}>
+              <View style={styles.profitItem}>
+                <Text style={styles.profitLabel}>Profit per unit</Text>
+                <Text style={[styles.profitValue, { color: profit >= 0 ? '#34C759' : '#FF3B30' }]}>
+                  ${profit.toFixed(2)}
+                </Text>
+              </View>
+              <View style={styles.profitItem}>
+                <Text style={styles.profitLabel}>Margin</Text>
+                <Text style={[styles.profitValue, { color: profit >= 0 ? '#34C759' : '#FF3B30' }]}>
+                  {profitMargin}%
+                </Text>
+              </View>
+            </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      {/* Sell Modal */}
+      <Modal visible={sellModalVisible} animationType="slide" presentationStyle="pageSheet">
+        <View style={styles.modalContainer}>
+          <View style={styles.modalHeader}>
+            <TouchableOpacity onPress={() => setSellModalVisible(false)}>
+              <Text style={styles.modalCancel}>Cancel</Text>
+            </TouchableOpacity>
+            <Text style={styles.modalTitle}>Record Sale</Text>
+            <TouchableOpacity onPress={handleSell}>
+              <Text style={styles.modalSave}>Sell</Text>
+            </TouchableOpacity>
+          </View>
+
+          <ScrollView style={styles.modalContent}>
+            {selectedItem && (
+              <View style={styles.sellItemInfo}>
+                <Text style={styles.sellItemName}>{selectedItem.product_name}</Text>
+                <Text style={styles.sellItemStock}>Available: {selectedItem.stock_quantity}</Text>
+                <Text style={styles.sellItemPrice}>Price: ${selectedItem.selling_price} each</Text>
+              </View>
+            )}
+
+            <Text style={styles.inputLabel}>Quantity</Text>
+            <TextInput
+              style={styles.input}
+              value={saleData.quantity}
+              onChangeText={(text) => setSaleData({ ...saleData, quantity: text })}
+              placeholder="1"
+              placeholderTextColor="#8E8E93"
+              keyboardType="numeric"
+            />
+
+            <Text style={styles.inputLabel}>Customer Name (Optional)</Text>
+            <TextInput
+              style={styles.input}
+              value={saleData.customer_name}
+              onChangeText={(text) => setSaleData({ ...saleData, customer_name: text })}
+              placeholder="Enter customer name"
+              placeholderTextColor="#8E8E93"
+            />
+
+            {selectedItem && (
+              <View style={styles.saleSummary}>
+                <Text style={styles.saleSummaryLabel}>Total Amount</Text>
+                <Text style={styles.saleSummaryValue}>
+                  ${(selectedItem.selling_price * (parseInt(saleData.quantity) || 0)).toFixed(2)}
+                </Text>
+              </View>
+            )}
+          </ScrollView>
+        </View>
+      </Modal>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#000000' },
+  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#000000' },
+  listContent: { padding: 16, paddingBottom: 100 },
+  itemCard: { backgroundColor: '#1C1C1E', borderRadius: 16, padding: 16, marginBottom: 12 },
+  itemHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
+  itemIconContainer: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#FF6B3520', justifyContent: 'center', alignItems: 'center' },
+  itemInfo: { flex: 1, marginLeft: 12 },
+  itemName: { fontSize: 18, fontWeight: '600', color: '#FFFFFF' },
+  itemCategory: { fontSize: 14, color: '#8E8E93', marginTop: 2 },
+  stockBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
+  stockText: { fontSize: 12, fontWeight: '600' },
+  priceRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 12, borderTopWidth: 1, borderTopColor: '#38383A' },
+  priceItem: { alignItems: 'center', flex: 1 },
+  priceLabel: { fontSize: 11, color: '#8E8E93' },
+  priceValue: { fontSize: 14, fontWeight: '600', color: '#FFFFFF', marginTop: 4 },
+  itemActions: { flexDirection: 'row', gap: 8, marginTop: 12 },
+  itemActionBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#2C2C2E', paddingVertical: 10, borderRadius: 8, gap: 4 },
+  sellBtn: { backgroundColor: '#34C75915' },
+  deleteBtn: { backgroundColor: '#FF3B3015' },
+  itemActionText: { fontSize: 12, color: '#FFFFFF', fontWeight: '500' },
+  emptyContainer: { alignItems: 'center', justifyContent: 'center', paddingTop: 100 },
+  emptyText: { fontSize: 18, color: '#FFFFFF', marginTop: 16 },
+  emptySubText: { fontSize: 14, color: '#8E8E93', marginTop: 8 },
+  fab: { position: 'absolute', bottom: 24, right: 24, width: 60, height: 60, borderRadius: 30, backgroundColor: '#FF6B35', justifyContent: 'center', alignItems: 'center', elevation: 8 },
+  modalContainer: { flex: 1, backgroundColor: '#000000' },
+  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, borderBottomWidth: 1, borderBottomColor: '#38383A' },
+  modalCancel: { fontSize: 17, color: '#FF6B35' },
+  modalTitle: { fontSize: 17, fontWeight: '600', color: '#FFFFFF' },
+  modalSave: { fontSize: 17, color: '#FF6B35', fontWeight: '600' },
+  modalContent: { padding: 16 },
+  inputLabel: { fontSize: 14, color: '#8E8E93', marginBottom: 8, marginTop: 16 },
+  input: { backgroundColor: '#1C1C1E', borderRadius: 12, padding: 16, fontSize: 16, color: '#FFFFFF' },
+  profitPreview: { flexDirection: 'row', backgroundColor: '#1C1C1E', borderRadius: 12, padding: 16, marginTop: 24, justifyContent: 'space-around' },
+  profitItem: { alignItems: 'center' },
+  profitLabel: { fontSize: 12, color: '#8E8E93' },
+  profitValue: { fontSize: 20, fontWeight: 'bold', marginTop: 4 },
+  sellItemInfo: { backgroundColor: '#1C1C1E', borderRadius: 12, padding: 16, marginBottom: 16 },
+  sellItemName: { fontSize: 18, fontWeight: '600', color: '#FFFFFF' },
+  sellItemStock: { fontSize: 14, color: '#8E8E93', marginTop: 4 },
+  sellItemPrice: { fontSize: 14, color: '#34C759', marginTop: 4 },
+  saleSummary: { backgroundColor: '#1C1C1E', borderRadius: 12, padding: 16, marginTop: 24, alignItems: 'center' },
+  saleSummaryLabel: { fontSize: 14, color: '#8E8E93' },
+  saleSummaryValue: { fontSize: 32, fontWeight: 'bold', color: '#34C759', marginTop: 8 },
+});
