@@ -204,6 +204,102 @@ metadata:
   test_sequence: 0
   run_ui: false
 
+  - task: "Enhanced Dashboard API"
+    implemented: true
+    working: true
+    file: "backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+        - agent: "testing"
+        - comment: "✅ PASS - Enhanced Dashboard API with all required metrics working: total_members, active_members, expiring_members, defaulters, total_staff, total_outstanding, total_inventory_value, monthly_revenue. All calculations accurate."
+
+  - task: "Member Search with Query Parameters"
+    implemented: true
+    working: true
+    file: "backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+        - agent: "testing"
+        - comment: "✅ PASS - Member search API working with all query parameters: query (text search), is_active, has_payment_due, expiring_soon, steam_bath_enabled. Combined filtering working correctly."
+
+  - task: "Member Toggle Operations"
+    implemented: true
+    working: true
+    file: "backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+        - agent: "testing"
+        - comment: "✅ PASS - Member toggle operations working: PATCH /api/members/{id}/toggle-active and PATCH /api/members/{id}/toggle-steam. Both toggles work bidirectionally and update member status correctly."
+
+  - task: "Payments CRUD Operations"
+    implemented: true
+    working: true
+    file: "backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+        - agent: "testing"
+        - comment: "✅ PASS - All payment operations working: POST /api/payments (create with cash/online modes), GET /api/payments (all payments), GET /api/payments/member/{member_id} (member history). Payment mode validation and member balance updates working."
+
+  - task: "Inventory CRUD Operations"
+    implemented: true
+    working: true
+    file: "backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+        - agent: "testing"
+        - comment: "✅ PASS - Full inventory CRUD working: POST /api/inventory (create), GET /api/inventory (list all), PUT /api/inventory/{id} (update), DELETE /api/inventory/{id} (delete). All product fields properly handled: product_name, category, stock_quantity, cost_price, selling_price, cover_price."
+
+  - task: "Sales CRUD with Auto-calculations"
+    implemented: true
+    working: true
+    file: "backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+        - agent: "testing"
+        - comment: "✅ PASS - Sales operations working: POST /api/sales (create with auto-calculated profit), GET /api/sales (list all). Stock reduction working, profit calculations accurate, insufficient stock validation working."
+
+  - task: "Monthly Reports"
+    implemented: true
+    working: true
+    file: "backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+        - agent: "testing"
+        - comment: "✅ PASS - Monthly reports working: GET /api/reports/monthly with optional year/month parameters. Returns total_sales, total_cost, total_profit, total_transactions, top_products. Period formatting correct."
+
+  - task: "Yearly Reports"
+    implemented: true
+    working: true
+    file: "backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+        - agent: "testing"
+        - comment: "✅ PASS - Yearly reports working: GET /api/reports/yearly with optional year parameter. Returns comprehensive sales data with profit calculations and top products analysis. Multiple year queries working."
+
 test_plan:
   current_focus: []
   stuck_tasks: []
@@ -215,3 +311,5 @@ agent_communication:
     - message: "Starting comprehensive backend API testing for Gym Management App. All endpoints are implemented and need testing."
     - agent: "testing"
     - message: "✅ COMPLETED - All backend API tests passed successfully! All 6 endpoints working correctly: Dashboard, Members CRUD, Member Renewal, Defaulters, Staff CRUD, and Settings. Error handling and edge cases tested and working properly. Backend implementation is fully functional."
+    - agent: "testing"
+    - message: "✅ ENHANCED TESTING COMPLETED - All 8 enhanced backend API features tested and working perfectly! Enhanced Dashboard, Member Search with filters, Member Toggles, Payments CRUD (cash/online), Inventory Management, Sales with auto-calculations, Monthly Reports, and Yearly Reports all passing. Stock management, profit calculations, and data validation all functioning correctly."
