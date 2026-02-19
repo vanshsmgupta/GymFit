@@ -16,7 +16,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import axios from 'axios';
 import { format } from 'date-fns';
 
@@ -33,6 +33,7 @@ interface Staff {
 }
 
 export default function StaffScreen() {
+  const router = useRouter();
   const [staffList, setStaffList] = useState<Staff[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -71,13 +72,7 @@ export default function StaffScreen() {
 
   const openAddModal = () => {
     setEditingStaff(null);
-    setFormData({
-      name: '',
-      phone: '',
-      email: '',
-      role: '',
-      salary: '',
-    });
+    setFormData({ name: '', phone: '', email: '', role: '', salary: '' });
     setModalVisible(true);
   };
 
@@ -119,7 +114,6 @@ export default function StaffScreen() {
       setModalVisible(false);
       fetchStaff();
     } catch (error) {
-      console.error('Error saving staff:', error);
       Alert.alert('Error', 'Failed to save staff');
     }
   };
@@ -191,6 +185,14 @@ export default function StaffScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['bottom']}>
+      <View style={styles.header}>
+        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+          <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>Staff Management</Text>
+        <View style={{ width: 40 }} />
+      </View>
+
       <FlatList
         data={staffList}
         renderItem={renderStaff}
@@ -213,17 +215,12 @@ export default function StaffScreen() {
       </TouchableOpacity>
 
       <Modal visible={modalVisible} animationType="slide" presentationStyle="pageSheet">
-        <KeyboardAvoidingView
-          style={styles.modalContainer}
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        >
+        <KeyboardAvoidingView style={styles.modalContainer} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalHeader}>
             <TouchableOpacity onPress={() => setModalVisible(false)}>
               <Text style={styles.modalCancel}>Cancel</Text>
             </TouchableOpacity>
-            <Text style={styles.modalTitle}>
-              {editingStaff ? 'Edit Staff' : 'Add Staff'}
-            </Text>
+            <Text style={styles.modalTitle}>{editingStaff ? 'Edit Staff' : 'Add Staff'}</Text>
             <TouchableOpacity onPress={handleSave}>
               <Text style={styles.modalSave}>Save</Text>
             </TouchableOpacity>
@@ -286,142 +283,32 @@ export default function StaffScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#000000',
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#000000',
-  },
-  listContent: {
-    padding: 16,
-    paddingBottom: 100,
-  },
-  staffCard: {
-    backgroundColor: '#1C1C1E',
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 12,
-  },
-  staffHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  avatarContainer: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: '#FF6B35' + '20',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  staffInfo: {
-    flex: 1,
-    marginLeft: 12,
-  },
-  staffName: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#FFFFFF',
-  },
-  staffRole: {
-    fontSize: 14,
-    color: '#FF6B35',
-    marginTop: 2,
-  },
-  deleteButton: {
-    padding: 8,
-  },
-  staffDetails: {
-    borderTopWidth: 1,
-    borderTopColor: '#38383A',
-    paddingTop: 12,
-    gap: 8,
-  },
-  detailItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  detailText: {
-    fontSize: 14,
-    color: '#EBEBF5',
-  },
-  emptyContainer: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingTop: 100,
-  },
-  emptyText: {
-    fontSize: 18,
-    color: '#FFFFFF',
-    marginTop: 16,
-  },
-  emptySubText: {
-    fontSize: 14,
-    color: '#8E8E93',
-    marginTop: 8,
-  },
-  fab: {
-    position: 'absolute',
-    bottom: 24,
-    right: 24,
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: '#FF6B35',
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: '#FF6B35',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 8,
-  },
-  modalContainer: {
-    flex: 1,
-    backgroundColor: '#000000',
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#38383A',
-  },
-  modalCancel: {
-    fontSize: 17,
-    color: '#FF6B35',
-  },
-  modalTitle: {
-    fontSize: 17,
-    fontWeight: '600',
-    color: '#FFFFFF',
-  },
-  modalSave: {
-    fontSize: 17,
-    color: '#FF6B35',
-    fontWeight: '600',
-  },
-  modalContent: {
-    padding: 16,
-  },
-  inputLabel: {
-    fontSize: 14,
-    color: '#8E8E93',
-    marginBottom: 8,
-    marginTop: 16,
-  },
-  input: {
-    backgroundColor: '#1C1C1E',
-    borderRadius: 12,
-    padding: 16,
-    fontSize: 16,
-    color: '#FFFFFF',
-  },
+  container: { flex: 1, backgroundColor: '#000000' },
+  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#000000' },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16, borderBottomWidth: 1, borderBottomColor: '#38383A' },
+  backButton: { padding: 8 },
+  headerTitle: { fontSize: 18, fontWeight: '600', color: '#FFFFFF' },
+  listContent: { padding: 16, paddingBottom: 100 },
+  staffCard: { backgroundColor: '#1C1C1E', borderRadius: 16, padding: 16, marginBottom: 12 },
+  staffHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
+  avatarContainer: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#FF6B3520', justifyContent: 'center', alignItems: 'center' },
+  staffInfo: { flex: 1, marginLeft: 12 },
+  staffName: { fontSize: 18, fontWeight: '600', color: '#FFFFFF' },
+  staffRole: { fontSize: 14, color: '#FF6B35', marginTop: 2 },
+  deleteButton: { padding: 8 },
+  staffDetails: { borderTopWidth: 1, borderTopColor: '#38383A', paddingTop: 12, gap: 8 },
+  detailItem: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  detailText: { fontSize: 14, color: '#EBEBF5' },
+  emptyContainer: { alignItems: 'center', justifyContent: 'center', paddingTop: 100 },
+  emptyText: { fontSize: 18, color: '#FFFFFF', marginTop: 16 },
+  emptySubText: { fontSize: 14, color: '#8E8E93', marginTop: 8 },
+  fab: { position: 'absolute', bottom: 24, right: 24, width: 60, height: 60, borderRadius: 30, backgroundColor: '#FF6B35', justifyContent: 'center', alignItems: 'center', elevation: 8 },
+  modalContainer: { flex: 1, backgroundColor: '#000000' },
+  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, borderBottomWidth: 1, borderBottomColor: '#38383A' },
+  modalCancel: { fontSize: 17, color: '#FF6B35' },
+  modalTitle: { fontSize: 17, fontWeight: '600', color: '#FFFFFF' },
+  modalSave: { fontSize: 17, color: '#FF6B35', fontWeight: '600' },
+  modalContent: { padding: 16 },
+  inputLabel: { fontSize: 14, color: '#8E8E93', marginBottom: 8, marginTop: 16 },
+  input: { backgroundColor: '#1C1C1E', borderRadius: 12, padding: 16, fontSize: 16, color: '#FFFFFF' },
 });
