@@ -52,16 +52,14 @@ def generate_member_id():
 def calculate_end_date(start_date: datetime, months: int) -> datetime:
     return start_date + timedelta(days=months * 30)
 
-# Helper function to determine member status
+# Helper function to determine member status based on plan dates
 def get_member_status(plan_end_date: datetime, is_active: bool) -> MemberStatus:
-    if not is_active:
-        return MemberStatus.EXPIRED
     today = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
     days_until_expiry = (plan_end_date - today).days
     
     if days_until_expiry < 0:
         return MemberStatus.EXPIRED
-    elif days_until_expiry <= 5:
+    elif days_until_expiry <= 10:  # Within 10 days = expiring
         return MemberStatus.EXPIRING
     else:
         return MemberStatus.ACTIVE
@@ -88,6 +86,7 @@ class MemberUpdate(BaseModel):
     name: Optional[str] = None
     phone: Optional[str] = None
     email: Optional[str] = None
+    joining_date: Optional[datetime] = None
     subscription_months: Optional[int] = None
     plan_start_date: Optional[datetime] = None
     total_amount: Optional[float] = None
@@ -100,6 +99,7 @@ class Member(MemberBase):
     member_id: str
     plan_end_date: datetime
     pending_amount: float
+    advance_amount: float
     status: MemberStatus
     created_at: datetime
     updated_at: datetime
@@ -151,11 +151,11 @@ class Staff(StaffBase):
 # Inventory Models
 class InventoryBase(BaseModel):
     product_name: str
-    category: str  # supporter, shaker, protein, etc.
+    category: str
     stock_quantity: int
-    cost_price: float  # buying price
+    cost_price: float
     selling_price: float
-    cover_price: float  # MRP
+    cover_price: float
 
 class InventoryCreate(InventoryBase):
     pass
@@ -194,22 +194,25 @@ class Sale(SaleBase):
     id: str
     created_at: datetime
 
-# Dashboard Stats
+# Dashboard Stats - Enhanced
 class DashboardStats(BaseModel):
     total_members: int
     active_members: int
-    expiring_members: int
-    defaulters: int
+    inactive_members: int
+    expiring_soon: int
+    expired_members: int
+    defaulters_with_dues: int
     total_staff: int
     total_outstanding: float
+    total_advance: float
     total_inventory_value: float
     monthly_revenue: float
 
 # Settings
 class NotificationSettings(BaseModel):
+    reminder_10_days: bool = True
     reminder_5_days: bool = True
     reminder_3_days: bool = True
-    reminder_1_day: bool = True
     firebase_server_key: Optional[str] = None
 
 # ============ HELPERS ============
@@ -217,8 +220,22 @@ class NotificationSettings(BaseModel):
 def doc_to_member(doc: dict) -> Member:
     plan_end_date = doc.get('plan_end_date', calculate_end_date(doc['plan_start_date'], doc.get('subscription_months', 1)))
     is_active = doc.get('is_active', True)
+    
+    # Calculate status based on dates (regardless of is_active flag)
     status = get_member_status(plan_end_date, is_active)
-    pending_amount = doc.get('total_amount', 0) - doc.get('amount_paid', 0)
+    
+    # Calculate pending and advance amounts
+    total = doc.get('total_amount', 0)
+    paid = doc.get('amount_paid', 0)
+    diff = total - paid
+    
+    # If paid more than total, show advance; pending is 0
+    if diff < 0:
+        pending_amount = 0
+        advance_amount = abs(diff)
+    else:
+        pending_amount = diff
+        advance_amount = 0
     
     return Member(
         id=str(doc['_id']),
@@ -230,9 +247,10 @@ def doc_to_member(doc: dict) -> Member:
         subscription_months=doc.get('subscription_months', 1),
         plan_start_date=doc['plan_start_date'],
         plan_end_date=plan_end_date,
-        total_amount=doc.get('total_amount', 0),
-        amount_paid=doc.get('amount_paid', 0),
+        total_amount=total,
+        amount_paid=paid,
         pending_amount=pending_amount,
+        advance_amount=advance_amount,
         is_active=is_active,
         steam_bath_enabled=doc.get('steam_bath_enabled', False),
         status=status,
@@ -299,7 +317,7 @@ def doc_to_payment(doc: dict) -> Payment:
 async def root():
     return {"message": "Gym Management API"}
 
-# Dashboard Stats
+# Dashboard Stats - Enhanced
 @api_router.get("/dashboard", response_model=DashboardStats)
 async def get_dashboard_stats():
     today = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
@@ -309,27 +327,33 @@ async def get_dashboard_stats():
     members = await db.members.find().to_list(10000)
     
     total_members = len(members)
-    active_count = 0
-    expiring_count = 0
-    defaulters_count = 0
+    active_members = 0
+    inactive_members = 0
+    expiring_soon = 0
+    expired_members = 0
+    defaulters_with_dues = 0
     total_outstanding = 0
+    total_advance = 0
     
     for doc in members:
-        plan_end_date = doc.get('plan_end_date')
-        is_active = doc.get('is_active', True)
-        pending = doc.get('total_amount', 0) - doc.get('amount_paid', 0)
-        total_outstanding += max(0, pending)
+        member = doc_to_member(doc)
         
-        if plan_end_date and is_active:
-            status = get_member_status(plan_end_date, is_active)
-            if status == MemberStatus.ACTIVE:
-                active_count += 1
-            elif status == MemberStatus.EXPIRING:
-                expiring_count += 1
-            elif status == MemberStatus.EXPIRED:
-                defaulters_count += 1
-        elif not is_active:
-            defaulters_count += 1
+        if member.is_active:
+            active_members += 1
+            if member.status == MemberStatus.EXPIRING:
+                expiring_soon += 1
+            elif member.status == MemberStatus.EXPIRED:
+                expired_members += 1
+        else:
+            inactive_members += 1
+        
+        # Defaulters: only count if they have actual pending dues
+        # Inactive members without dues should NOT be in defaulters
+        if member.pending_amount > 0:
+            defaulters_with_dues += 1
+            total_outstanding += member.pending_amount
+        
+        total_advance += member.advance_amount
     
     # Get total staff
     total_staff = await db.staff.count_documents({})
@@ -352,11 +376,14 @@ async def get_dashboard_stats():
     
     return DashboardStats(
         total_members=total_members,
-        active_members=active_count,
-        expiring_members=expiring_count,
-        defaulters=defaulters_count,
+        active_members=active_members,
+        inactive_members=inactive_members,
+        expiring_soon=expiring_soon,
+        expired_members=expired_members,
+        defaulters_with_dues=defaulters_with_dues,
         total_staff=total_staff,
         total_outstanding=total_outstanding,
+        total_advance=total_advance,
         total_inventory_value=total_inventory_value,
         monthly_revenue=monthly_revenue
     )
@@ -393,7 +420,6 @@ async def search_members(
 ):
     members = await db.members.find().to_list(10000)
     results = []
-    today = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
     
     for doc in members:
         member = doc_to_member(doc)
@@ -408,17 +434,16 @@ async def search_members(
         
         # Active filter
         if is_active is not None:
-            member_is_active = member.is_active and member.status != MemberStatus.EXPIRED
-            if is_active != member_is_active:
+            if is_active != member.is_active:
                 continue
         
-        # Payment due filter
+        # Payment due filter (pending_amount > 0)
         if has_payment_due is not None:
             has_due = member.pending_amount > 0
             if has_payment_due != has_due:
                 continue
         
-        # Expiring soon filter (within 5 days)
+        # Expiring soon filter (within 10 days)
         if expiring_soon is not None:
             is_expiring = member.status == MemberStatus.EXPIRING
             if expiring_soon != is_expiring:
@@ -556,7 +581,7 @@ async def toggle_steam_bath(member_id: str):
     updated = await db.members.find_one({"_id": ObjectId(member_id)})
     return doc_to_member(updated)
 
-# Get defaulters (expired members)
+# Get defaulters - Only members with actual pending dues
 @api_router.get("/defaulters", response_model=List[Member])
 async def get_defaulters():
     members = await db.members.find().to_list(10000)
@@ -564,12 +589,14 @@ async def get_defaulters():
     
     for doc in members:
         member = doc_to_member(doc)
-        if member.status == MemberStatus.EXPIRED:
+        # Only include if they have actual pending dues
+        # Inactive members without dues should NOT appear here
+        if member.pending_amount > 0:
             defaulters.append(member)
     
     return defaulters
 
-# Get expiring members (within 5 days)
+# Get expiring members (within 10 days)
 @api_router.get("/expiring", response_model=List[Member])
 async def get_expiring_members():
     members = await db.members.find().to_list(10000)
@@ -577,7 +604,7 @@ async def get_expiring_members():
     
     for doc in members:
         member = doc_to_member(doc)
-        if member.status == MemberStatus.EXPIRING:
+        if member.is_active and member.status == MemberStatus.EXPIRING:
             expiring.append(member)
     
     return expiring
@@ -750,7 +777,6 @@ async def delete_inventory(item_id: str):
 
 @api_router.post("/sales", response_model=Sale)
 async def create_sale(sale: SaleCreate):
-    # Get inventory item
     try:
         item = await db.inventory.find_one({"_id": ObjectId(sale.inventory_id)})
     except:
@@ -762,7 +788,6 @@ async def create_sale(sale: SaleCreate):
     if item['stock_quantity'] < sale.quantity:
         raise HTTPException(status_code=400, detail="Insufficient stock")
     
-    # Calculate sale values
     total_amount = item['selling_price'] * sale.quantity
     total_cost = item['cost_price'] * sale.quantity
     profit = total_amount - total_cost
@@ -782,7 +807,6 @@ async def create_sale(sale: SaleCreate):
     
     result = await db.sales.insert_one(sale_dict)
     
-    # Update inventory stock
     new_stock = item['stock_quantity'] - sale.quantity
     await db.inventory.update_one(
         {"_id": ObjectId(sale.inventory_id)},
@@ -828,7 +852,6 @@ async def get_monthly_report(year: int = None, month: int = None):
     total_cost = sum(s['cost_price'] * s['quantity'] for s in sales)
     total_profit = sum(s['profit'] for s in sales)
     
-    # Group by product
     product_sales = {}
     for s in sales:
         name = s['product_name']
@@ -865,7 +888,6 @@ async def get_yearly_report(year: int = None):
     total_cost = sum(s['cost_price'] * s['quantity'] for s in sales)
     total_profit = sum(s['profit'] for s in sales)
     
-    # Group by product
     product_sales = {}
     for s in sales:
         name = s['product_name']
@@ -885,7 +907,7 @@ async def get_yearly_report(year: int = None):
         top_products=top_products
     )
 
-# Settings endpoints
+# Settings endpoints - Updated for 10, 5, 3 day reminders
 @api_router.post("/settings")
 async def save_settings(settings: NotificationSettings):
     settings_dict = settings.dict()
@@ -903,9 +925,9 @@ async def get_settings():
     settings = await db.settings.find_one({"type": "notifications"})
     if settings:
         return NotificationSettings(
+            reminder_10_days=settings.get('reminder_10_days', True),
             reminder_5_days=settings.get('reminder_5_days', True),
             reminder_3_days=settings.get('reminder_3_days', True),
-            reminder_1_day=settings.get('reminder_1_day', True),
             firebase_server_key=settings.get('firebase_server_key')
         )
     return NotificationSettings()
