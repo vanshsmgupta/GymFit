@@ -11,7 +11,7 @@ import uuid
 import time
 
 # Configuration - Using frontend env URL
-BASE_URL = "https://gymtrack-46.preview.emergentagent.com/api"
+BASE_URL = "https://gym-control-panel-1.preview.emergentagent.com/api"
 TIMEOUT = 10
 
 class Colors:

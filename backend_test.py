@@ -1,482 +1,357 @@
 #!/usr/bin/env python3
 """
-Comprehensive Backend API Test Suite for Gym Management App
-Tests all CRUD operations, dashboard stats, member renewal, and settings
+Gym Management App Backend API Testing Suite
+Testing backend endpoints for the current focus areas:
+- Dashboard Stats API 
+- Financial Overview API
+- Member Search with filters
+- Customer Suggestions
+- Inventory operations
+- Sales operations
 """
 
 import requests
 import json
 from datetime import datetime, timedelta
-import uuid
+import random
+import string
 
-# Configuration
-BASE_URL = "https://gymtrack-46.preview.emergentagent.com/api"
-TIMEOUT = 10
+# Backend URL from environment
+BASE_URL = "https://gym-control-panel-1.preview.emergentagent.com/api"
 
-class Colors:
-    GREEN = '\033[92m'
-    RED = '\033[91m'
-    YELLOW = '\033[93m'
-    BLUE = '\033[94m'
-    RESET = '\033[0m'
-
-def log_info(message):
-    print(f"{Colors.BLUE}[INFO]{Colors.RESET} {message}")
-
-def log_success(message):
-    print(f"{Colors.GREEN}[SUCCESS]{Colors.RESET} {message}")
-
-def log_error(message):
-    print(f"{Colors.RED}[ERROR]{Colors.RESET} {message}")
-
-def log_warning(message):
-    print(f"{Colors.YELLOW}[WARNING]{Colors.RESET} {message}")
-
-class GymManagementTester:
+class GymAPITester:
     def __init__(self):
-        self.created_member_ids = []
-        self.created_staff_ids = []
-        self.test_results = {
-            "dashboard": False,
-            "members_crud": False,
-            "member_renewal": False,
-            "defaulters": False,
-            "staff_crud": False,
-            "settings": False
-        }
+        self.base_url = BASE_URL
+        self.session = requests.Session()
+        self.test_member_id = None
+        self.test_inventory_id = None
         
-    def generate_test_member(self):
-        """Generate realistic test member data"""
-        unique_id = str(uuid.uuid4())[:8]
+    def log_test(self, test_name, status, details=""):
+        """Log test results"""
+        status_icon = "✅" if status == "PASS" else "❌"
+        print(f"\n{status_icon} {test_name}")
+        if details:
+            print(f"   Details: {details}")
+    
+    def generate_test_data(self):
+        """Generate realistic test data"""
+        suffix = ''.join(random.choices(string.digits, k=4))
         return {
-            "name": f"John Smith {unique_id}",
-            "phone": f"555-{unique_id[:4]}",
-            "email": f"john.smith.{unique_id}@fitnessgym.com",
-            "joining_date": datetime.now().isoformat(),
-            "plan_type": "monthly",
-            "plan_start_date": datetime.now().isoformat(),
-            "amount_paid": 50.0,
-            "payment_status": "paid"
+            'member_name': f'Rajesh Kumar {suffix}',
+            'phone': f'98{random.randint(10000000, 99999999)}',
+            'product_name': f'Protein Powder {suffix}',
+            'customer_name': f'Amit Sharma {suffix}'
         }
     
-    def generate_test_staff(self):
-        """Generate realistic test staff data"""
-        unique_id = str(uuid.uuid4())[:8]
-        return {
-            "name": f"Sarah Johnson {unique_id}",
-            "phone": f"555-{unique_id[:4]}",
-            "email": f"sarah.johnson.{unique_id}@fitnessgym.com",
-            "role": "Personal Trainer",
-            "joining_date": datetime.now().isoformat(),
-            "salary": 3000.0
-        }
-
-    def test_dashboard_api(self):
-        """Test GET /api/dashboard endpoint"""
-        log_info("Testing Dashboard API...")
-        
+    def test_dashboard_stats(self):
+        """Test GET /api/dashboard - Dashboard Statistics"""
         try:
-            response = requests.get(f"{BASE_URL}/dashboard", timeout=TIMEOUT)
+            response = self.session.get(f"{self.base_url}/dashboard")
             
-            if response.status_code == 200:
-                data = response.json()
-                required_fields = ['total_members', 'active_members', 'expiring_members', 'defaulters', 'total_staff']
+            if response.status_code != 200:
+                self.log_test("Dashboard Stats", "FAIL", f"Status: {response.status_code}, Response: {response.text}")
+                return False
                 
-                if all(field in data for field in required_fields):
-                    log_success(f"Dashboard API working - Stats: {data}")
-                    self.test_results["dashboard"] = True
-                    return True
-                else:
-                    log_error(f"Dashboard API missing fields. Got: {data}")
+            data = response.json()
+            
+            # Check required fields from review request
+            required_fields = [
+                'total_members', 'active_members', 'inactive_members', 
+                'expiring_soon', 'expired_members', 'members_with_dues', 'total_staff'
+            ]
+            
+            for field in required_fields:
+                if field not in data:
+                    self.log_test("Dashboard Stats", "FAIL", f"Missing required field: {field}")
                     return False
-            else:
-                log_error(f"Dashboard API failed with status {response.status_code}: {response.text}")
-                return False
-                
-        except Exception as e:
-            log_error(f"Dashboard API test failed: {str(e)}")
-            return False
-
-    def test_members_crud(self):
-        """Test all member CRUD operations"""
-        log_info("Testing Members CRUD Operations...")
-        
-        try:
-            # 1. Create Member (POST)
-            member_data = self.generate_test_member()
-            response = requests.post(f"{BASE_URL}/members", json=member_data, timeout=TIMEOUT)
             
-            if response.status_code != 200:
-                log_error(f"Create member failed with status {response.status_code}: {response.text}")
-                return False
-                
-            created_member = response.json()
-            member_id = created_member.get('id')
+            # Verify data types
+            for field in required_fields:
+                if not isinstance(data[field], int):
+                    self.log_test("Dashboard Stats", "FAIL", f"Field {field} should be integer, got {type(data[field])}")
+                    return False
             
-            if not member_id:
-                log_error(f"Created member missing ID. Response: {created_member}")
-                return False
-                
-            self.created_member_ids.append(member_id)
-            log_success(f"Member created successfully with ID: {member_id}")
-            
-            # 2. Get All Members (GET)
-            response = requests.get(f"{BASE_URL}/members", timeout=TIMEOUT)
-            if response.status_code != 200:
-                log_error(f"Get all members failed with status {response.status_code}: {response.text}")
-                return False
-                
-            all_members = response.json()
-            if not isinstance(all_members, list):
-                log_error(f"Get all members should return list. Got: {type(all_members)}")
-                return False
-                
-            log_success(f"Retrieved {len(all_members)} members")
-            
-            # 3. Get Single Member (GET)
-            response = requests.get(f"{BASE_URL}/members/{member_id}", timeout=TIMEOUT)
-            if response.status_code != 200:
-                log_error(f"Get single member failed with status {response.status_code}: {response.text}")
-                return False
-                
-            single_member = response.json()
-            if single_member.get('id') != member_id:
-                log_error(f"Retrieved member ID mismatch. Expected: {member_id}, Got: {single_member.get('id')}")
-                return False
-                
-            log_success(f"Retrieved single member: {single_member.get('name')}")
-            
-            # 4. Update Member (PUT)
-            update_data = {
-                "name": "Updated John Smith",
-                "amount_paid": 75.0,
-                "payment_status": "paid"
-            }
-            response = requests.put(f"{BASE_URL}/members/{member_id}", json=update_data, timeout=TIMEOUT)
-            if response.status_code != 200:
-                log_error(f"Update member failed with status {response.status_code}: {response.text}")
-                return False
-                
-            updated_member = response.json()
-            if updated_member.get('name') != "Updated John Smith":
-                log_error(f"Member update failed. Name not updated: {updated_member.get('name')}")
-                return False
-                
-            log_success(f"Member updated successfully: {updated_member.get('name')}")
-            
-            # 5. Delete Member (DELETE)
-            response = requests.delete(f"{BASE_URL}/members/{member_id}", timeout=TIMEOUT)
-            if response.status_code != 200:
-                log_error(f"Delete member failed with status {response.status_code}: {response.text}")
-                return False
-                
-            delete_result = response.json()
-            if "deleted successfully" not in delete_result.get('message', '').lower():
-                log_error(f"Delete member unexpected response: {delete_result}")
-                return False
-                
-            log_success("Member deleted successfully")
-            self.created_member_ids.remove(member_id)
-            
-            self.test_results["members_crud"] = True
+            self.log_test("Dashboard Stats", "PASS", f"All required fields present: {list(data.keys())}")
             return True
             
         except Exception as e:
-            log_error(f"Members CRUD test failed: {str(e)}")
+            self.log_test("Dashboard Stats", "FAIL", f"Exception: {str(e)}")
             return False
-
-    def test_member_renewal(self):
-        """Test member renewal functionality"""
-        log_info("Testing Member Renewal...")
-        
+    
+    def test_financial_overview(self):
+        """Test GET /api/financial?month=3&year=2026 - Financial Overview"""
         try:
-            # First create a member
-            member_data = self.generate_test_member()
-            response = requests.post(f"{BASE_URL}/members", json=member_data, timeout=TIMEOUT)
+            # Test with specific month/year as mentioned in review request
+            response = self.session.get(f"{self.base_url}/financial?month=3&year=2026")
             
             if response.status_code != 200:
-                log_error(f"Failed to create member for renewal test: {response.text}")
+                self.log_test("Financial Overview", "FAIL", f"Status: {response.status_code}, Response: {response.text}")
                 return False
                 
-            member = response.json()
-            member_id = member.get('id')
-            self.created_member_ids.append(member_id)
+            data = response.json()
             
-            # Test renewal
-            renewal_data = {
-                "plan_type": "quarterly",
-                "amount_paid": 120.0,
-                "payment_status": "paid"
-            }
+            # Check required fields from review request
+            required_fields = ['total_amount_received', 'total_due_amount', 'month', 'year']
             
-            response = requests.post(f"{BASE_URL}/members/{member_id}/renew", json=renewal_data, timeout=TIMEOUT)
+            for field in required_fields:
+                if field not in data:
+                    self.log_test("Financial Overview", "FAIL", f"Missing required field: {field}")
+                    return False
             
-            if response.status_code != 200:
-                log_error(f"Member renewal failed with status {response.status_code}: {response.text}")
+            # Verify month/year parameters
+            if data['month'] != 3 or data['year'] != 2026:
+                self.log_test("Financial Overview", "FAIL", f"Month/Year mismatch: got month={data['month']}, year={data['year']}")
                 return False
-                
-            renewed_member = response.json()
             
-            # Verify renewal worked
-            if renewed_member.get('plan_type') != "quarterly":
-                log_error(f"Renewal plan type not updated. Expected: quarterly, Got: {renewed_member.get('plan_type')}")
-                return False
-                
-            if renewed_member.get('amount_paid') != 120.0:
-                log_error(f"Renewal amount not updated. Expected: 120.0, Got: {renewed_member.get('amount_paid')}")
-                return False
-                
-            log_success(f"Member renewed successfully - New plan: {renewed_member.get('plan_type')}")
-            
-            self.test_results["member_renewal"] = True
+            self.log_test("Financial Overview", "PASS", f"Month: {data['month']}, Year: {data['year']}, Received: {data['total_amount_received']}, Due: {data['total_due_amount']}")
             return True
             
         except Exception as e:
-            log_error(f"Member renewal test failed: {str(e)}")
+            self.log_test("Financial Overview", "FAIL", f"Exception: {str(e)}")
             return False
-
-    def test_defaulters_api(self):
-        """Test defaulters (expired members) API"""
-        log_info("Testing Defaulters API...")
-        
+    
+    def test_members_api(self):
+        """Test GET /api/members with various filters"""
         try:
-            response = requests.get(f"{BASE_URL}/defaulters", timeout=TIMEOUT)
-            
+            # Test basic members list
+            response = self.session.get(f"{self.base_url}/members")
             if response.status_code != 200:
-                log_error(f"Defaulters API failed with status {response.status_code}: {response.text}")
+                self.log_test("Members API (Basic)", "FAIL", f"Status: {response.status_code}")
+                return False
+            
+            members = response.json()
+            
+            # Test with status=active filter
+            response = self.session.get(f"{self.base_url}/members?status=active")
+            if response.status_code != 200:
+                self.log_test("Members API (Active Filter)", "FAIL", f"Status: {response.status_code}")
+                return False
+            
+            # Test with has_dues=true filter  
+            response = self.session.get(f"{self.base_url}/members?has_dues=true")
+            if response.status_code != 200:
+                self.log_test("Members API (Dues Filter)", "FAIL", f"Status: {response.status_code}")
                 return False
                 
-            defaulters = response.json()
+            # Check for WhatsApp link fields in members (if any exist)
+            if members and len(members) > 0:
+                member = members[0]
+                if 'whatsapp_link_due' in member and 'whatsapp_link_expiry' in member:
+                    self.log_test("Members API WhatsApp Links", "PASS", "WhatsApp link fields present")
+                else:
+                    self.log_test("Members API WhatsApp Links", "FAIL", "WhatsApp link fields missing")
+                    return False
             
-            if not isinstance(defaulters, list):
-                log_error(f"Defaulters API should return list. Got: {type(defaulters)}")
-                return False
-                
-            log_success(f"Defaulters API working - Found {len(defaulters)} defaulters")
-            
-            self.test_results["defaulters"] = True
+            self.log_test("Members API", "PASS", f"All filters working, {len(members)} members found")
             return True
             
         except Exception as e:
-            log_error(f"Defaulters API test failed: {str(e)}")
+            self.log_test("Members API", "FAIL", f"Exception: {str(e)}")
             return False
-
-    def test_staff_crud(self):
-        """Test all staff CRUD operations"""
-        log_info("Testing Staff CRUD Operations...")
-        
+    
+    def test_member_search(self):
+        """Test GET /api/members/search with query parameters"""
         try:
-            # 1. Create Staff (POST)
-            staff_data = self.generate_test_staff()
-            response = requests.post(f"{BASE_URL}/staff", json=staff_data, timeout=TIMEOUT)
+            # Test search with query and status
+            response = self.session.get(f"{self.base_url}/members/search?query=test&status=active")
             
             if response.status_code != 200:
-                log_error(f"Create staff failed with status {response.status_code}: {response.text}")
+                self.log_test("Member Search", "FAIL", f"Status: {response.status_code}, Response: {response.text}")
                 return False
-                
-            created_staff = response.json()
-            staff_id = created_staff.get('id')
             
-            if not staff_id:
-                log_error(f"Created staff missing ID. Response: {created_staff}")
-                return False
-                
-            self.created_staff_ids.append(staff_id)
-            log_success(f"Staff created successfully with ID: {staff_id}")
+            search_results = response.json()
             
-            # 2. Get All Staff (GET)
-            response = requests.get(f"{BASE_URL}/staff", timeout=TIMEOUT)
-            if response.status_code != 200:
-                log_error(f"Get all staff failed with status {response.status_code}: {response.text}")
-                return False
-                
-            all_staff = response.json()
-            if not isinstance(all_staff, list):
-                log_error(f"Get all staff should return list. Got: {type(all_staff)}")
-                return False
-                
-            log_success(f"Retrieved {len(all_staff)} staff members")
+            # Test various filter combinations
+            test_params = [
+                "query=raj",
+                "status=active", 
+                "has_dues=true",
+                "steam_bath=false",
+                "query=test&status=active&has_dues=true"
+            ]
             
-            # 3. Get Single Staff (GET)
-            response = requests.get(f"{BASE_URL}/staff/{staff_id}", timeout=TIMEOUT)
-            if response.status_code != 200:
-                log_error(f"Get single staff failed with status {response.status_code}: {response.text}")
-                return False
-                
-            single_staff = response.json()
-            if single_staff.get('id') != staff_id:
-                log_error(f"Retrieved staff ID mismatch. Expected: {staff_id}, Got: {single_staff.get('id')}")
-                return False
-                
-            log_success(f"Retrieved single staff: {single_staff.get('name')}")
+            for params in test_params:
+                response = self.session.get(f"{self.base_url}/members/search?{params}")
+                if response.status_code != 200:
+                    self.log_test("Member Search", "FAIL", f"Failed with params: {params}")
+                    return False
             
-            # 4. Update Staff (PUT)
-            update_data = {
-                "name": "Updated Sarah Johnson",
-                "role": "Senior Personal Trainer",
-                "salary": 3500.0
-            }
-            response = requests.put(f"{BASE_URL}/staff/{staff_id}", json=update_data, timeout=TIMEOUT)
-            if response.status_code != 200:
-                log_error(f"Update staff failed with status {response.status_code}: {response.text}")
-                return False
-                
-            updated_staff = response.json()
-            if updated_staff.get('name') != "Updated Sarah Johnson":
-                log_error(f"Staff update failed. Name not updated: {updated_staff.get('name')}")
-                return False
-                
-            log_success(f"Staff updated successfully: {updated_staff.get('name')}")
-            
-            # 5. Delete Staff (DELETE)
-            response = requests.delete(f"{BASE_URL}/staff/{staff_id}", timeout=TIMEOUT)
-            if response.status_code != 200:
-                log_error(f"Delete staff failed with status {response.status_code}: {response.text}")
-                return False
-                
-            delete_result = response.json()
-            if "deleted successfully" not in delete_result.get('message', '').lower():
-                log_error(f"Delete staff unexpected response: {delete_result}")
-                return False
-                
-            log_success("Staff deleted successfully")
-            self.created_staff_ids.remove(staff_id)
-            
-            self.test_results["staff_crud"] = True
+            self.log_test("Member Search", "PASS", f"All filter combinations working, found {len(search_results)} results")
             return True
             
         except Exception as e:
-            log_error(f"Staff CRUD test failed: {str(e)}")
+            self.log_test("Member Search", "FAIL", f"Exception: {str(e)}")
             return False
-
-    def test_settings_api(self):
-        """Test settings API (GET and POST)"""
-        log_info("Testing Settings API...")
-        
+    
+    def test_customer_suggestions(self):
+        """Test GET /api/customers/suggestions for auto-complete"""
         try:
-            # 1. Get Settings (GET)
-            response = requests.get(f"{BASE_URL}/settings", timeout=TIMEOUT)
+            # Test customer suggestions with query
+            response = self.session.get(f"{self.base_url}/customers/suggestions?query=test")
             
             if response.status_code != 200:
-                log_error(f"Get settings failed with status {response.status_code}: {response.text}")
+                self.log_test("Customer Suggestions", "FAIL", f"Status: {response.status_code}, Response: {response.text}")
                 return False
-                
-            current_settings = response.json()
-            log_success(f"Retrieved settings: {current_settings}")
             
-            # 2. Save Settings (POST)
-            new_settings = {
-                "reminder_5_days": True,
-                "reminder_3_days": False,
-                "reminder_1_day": True,
-                "firebase_server_key": "test_key_12345"
+            suggestions = response.json()
+            
+            # Test without query (should return some default suggestions)
+            response = self.session.get(f"{self.base_url}/customers/suggestions")
+            if response.status_code != 200:
+                self.log_test("Customer Suggestions (No Query)", "FAIL", f"Status: {response.status_code}")
+                return False
+            
+            # Verify suggestion structure
+            if suggestions and len(suggestions) > 0:
+                suggestion = suggestions[0]
+                if not all(key in suggestion for key in ['id', 'name']):
+                    self.log_test("Customer Suggestions", "FAIL", "Missing required fields in suggestions")
+                    return False
+            
+            self.log_test("Customer Suggestions", "PASS", f"Auto-complete working, {len(suggestions)} suggestions found")
+            return True
+            
+        except Exception as e:
+            self.log_test("Customer Suggestions", "FAIL", f"Exception: {str(e)}")
+            return False
+    
+    def test_inventory_operations(self):
+        """Test GET /api/inventory and POST /api/inventory"""
+        try:
+            # Test GET inventory
+            response = self.session.get(f"{self.base_url}/inventory")
+            
+            if response.status_code != 200:
+                self.log_test("Inventory GET", "FAIL", f"Status: {response.status_code}, Response: {response.text}")
+                return False
+            
+            inventory_items = response.json()
+            
+            # Test POST inventory (create new item)
+            test_data = self.generate_test_data()
+            new_item = {
+                "product_name": test_data['product_name'],
+                "category": "Supplements",
+                "stock_quantity": 50,
+                "cost_price": 800.0,
+                "selling_price": 1200.0,
+                "cover_price": 1500.0
             }
             
-            response = requests.post(f"{BASE_URL}/settings", json=new_settings, timeout=TIMEOUT)
+            response = self.session.post(f"{self.base_url}/inventory", json=new_item)
             
             if response.status_code != 200:
-                log_error(f"Save settings failed with status {response.status_code}: {response.text}")
+                self.log_test("Inventory POST", "FAIL", f"Status: {response.status_code}, Response: {response.text}")
                 return False
-                
-            save_result = response.json()
-            if "saved successfully" not in save_result.get('message', '').lower():
-                log_error(f"Save settings unexpected response: {save_result}")
-                return False
-                
-            log_success("Settings saved successfully")
             
-            # 3. Verify settings were saved (GET again)
-            response = requests.get(f"{BASE_URL}/settings", timeout=TIMEOUT)
-            if response.status_code != 200:
-                log_error(f"Verify settings failed with status {response.status_code}: {response.text}")
-                return False
-                
-            updated_settings = response.json()
+            created_item = response.json()
+            self.test_inventory_id = created_item['id']
             
-            if updated_settings.get('reminder_3_days') != False:
-                log_error(f"Settings not properly saved. Expected reminder_3_days=False, Got: {updated_settings.get('reminder_3_days')}")
-                return False
-                
-            log_success("Settings verification successful")
+            # Verify all required fields are present
+            required_fields = ['id', 'product_name', 'category', 'stock_quantity', 'cost_price', 'selling_price', 'cover_price']
+            for field in required_fields:
+                if field not in created_item:
+                    self.log_test("Inventory POST", "FAIL", f"Missing field: {field}")
+                    return False
             
-            self.test_results["settings"] = True
+            self.log_test("Inventory Operations", "PASS", f"GET and POST working, created item: {created_item['product_name']}")
             return True
             
         except Exception as e:
-            log_error(f"Settings API test failed: {str(e)}")
+            self.log_test("Inventory Operations", "FAIL", f"Exception: {str(e)}")
             return False
-
-    def cleanup(self):
-        """Clean up created test data"""
-        log_info("Cleaning up test data...")
-        
-        # Delete created members
-        for member_id in self.created_member_ids:
-            try:
-                requests.delete(f"{BASE_URL}/members/{member_id}", timeout=TIMEOUT)
-                log_success(f"Cleaned up member: {member_id}")
-            except Exception as e:
-                log_warning(f"Failed to cleanup member {member_id}: {str(e)}")
-        
-        # Delete created staff
-        for staff_id in self.created_staff_ids:
-            try:
-                requests.delete(f"{BASE_URL}/staff/{staff_id}", timeout=TIMEOUT)
-                log_success(f"Cleaned up staff: {staff_id}")
-            except Exception as e:
-                log_warning(f"Failed to cleanup staff {staff_id}: {str(e)}")
-
+    
+    def test_sales_operations(self):
+        """Test POST /api/sales with stock deduction"""
+        try:
+            # First ensure we have an inventory item to sell
+            if not self.test_inventory_id:
+                # Create a test inventory item first
+                if not self.test_inventory_operations():
+                    self.log_test("Sales Operations", "FAIL", "No inventory item available for sale")
+                    return False
+            
+            # Test POST sales
+            test_data = self.generate_test_data()
+            sale_data = {
+                "inventory_id": self.test_inventory_id,
+                "quantity": 2,
+                "customer_name": test_data['customer_name']
+            }
+            
+            response = self.session.post(f"{self.base_url}/sales", json=sale_data)
+            
+            if response.status_code != 200:
+                self.log_test("Sales POST", "FAIL", f"Status: {response.status_code}, Response: {response.text}")
+                return False
+            
+            sale = response.json()
+            
+            # Verify sale fields
+            required_fields = ['id', 'inventory_id', 'product_name', 'quantity', 'cost_price', 'selling_price', 'total_amount', 'profit']
+            for field in required_fields:
+                if field not in sale:
+                    self.log_test("Sales POST", "FAIL", f"Missing field: {field}")
+                    return False
+            
+            # Verify calculations
+            expected_total = sale['selling_price'] * sale['quantity']
+            expected_profit = expected_total - (sale['cost_price'] * sale['quantity'])
+            
+            if abs(sale['total_amount'] - expected_total) > 0.01:
+                self.log_test("Sales POST", "FAIL", f"Total amount calculation error: expected {expected_total}, got {sale['total_amount']}")
+                return False
+            
+            if abs(sale['profit'] - expected_profit) > 0.01:
+                self.log_test("Sales POST", "FAIL", f"Profit calculation error: expected {expected_profit}, got {sale['profit']}")
+                return False
+            
+            self.log_test("Sales Operations", "PASS", f"Sale created: {sale['product_name']}, Quantity: {sale['quantity']}, Profit: {sale['profit']}")
+            return True
+            
+        except Exception as e:
+            self.log_test("Sales Operations", "FAIL", f"Exception: {str(e)}")
+            return False
+    
     def run_all_tests(self):
         """Run all backend API tests"""
-        print(f"{Colors.BLUE}=== Starting Gym Management Backend API Tests ==={Colors.RESET}")
-        print(f"Base URL: {BASE_URL}")
-        print()
+        print("=" * 60)
+        print("🧪 STARTING GYM MANAGEMENT BACKEND API TESTS")
+        print(f"🌐 Backend URL: {self.base_url}")
+        print("=" * 60)
         
-        try:
-            # Test each API endpoint
-            self.test_dashboard_api()
-            print()
-            
-            self.test_members_crud()
-            print()
-            
-            self.test_member_renewal()
-            print()
-            
-            self.test_defaulters_api()
-            print()
-            
-            self.test_staff_crud()
-            print()
-            
-            self.test_settings_api()
-            print()
-            
-        finally:
-            # Always cleanup
-            self.cleanup()
-            print()
+        test_results = {}
         
-        # Print summary
-        print(f"{Colors.BLUE}=== TEST SUMMARY ==={Colors.RESET}")
-        passed_tests = sum(1 for result in self.test_results.values() if result)
-        total_tests = len(self.test_results)
+        # Test all endpoints mentioned in review request
+        test_results['dashboard_stats'] = self.test_dashboard_stats()
+        test_results['financial_overview'] = self.test_financial_overview()
+        test_results['members_api'] = self.test_members_api()
+        test_results['member_search'] = self.test_member_search()
+        test_results['customer_suggestions'] = self.test_customer_suggestions()
+        test_results['inventory_operations'] = self.test_inventory_operations()
+        test_results['sales_operations'] = self.test_sales_operations()
         
-        for test_name, result in self.test_results.items():
-            status = f"{Colors.GREEN}PASS{Colors.RESET}" if result else f"{Colors.RED}FAIL{Colors.RESET}"
-            print(f"  {test_name}: {status}")
+        # Summary
+        print("\n" + "=" * 60)
+        print("📋 TEST SUMMARY")
+        print("=" * 60)
         
-        print()
-        print(f"Overall: {passed_tests}/{total_tests} tests passed")
+        passed = sum(1 for result in test_results.values() if result)
+        total = len(test_results)
         
-        if passed_tests == total_tests:
-            print(f"{Colors.GREEN}🎉 All backend API tests passed!{Colors.RESET}")
-            return True
+        for test_name, result in test_results.items():
+            status = "✅ PASS" if result else "❌ FAIL"
+            print(f"{status} {test_name.replace('_', ' ').title()}")
+        
+        print(f"\n🎯 OVERALL RESULT: {passed}/{total} tests passed")
+        
+        if passed == total:
+            print("🎉 ALL TESTS PASSED! Backend APIs are working correctly.")
         else:
-            print(f"{Colors.RED}❌ Some tests failed. Check logs above.{Colors.RESET}")
-            return False
+            print("⚠️  SOME TESTS FAILED! Please check the failed tests above.")
+        
+        return test_results
 
 if __name__ == "__main__":
-    tester = GymManagementTester()
-    success = tester.run_all_tests()
-    exit(0 if success else 1)
+    tester = GymAPITester()
+    results = tester.run_all_tests()

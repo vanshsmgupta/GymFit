@@ -4,18 +4,30 @@ import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+// Color Palette
+const COLORS = {
+  primary: '#6A89A7',
+  secondary: '#BDDDFC',
+  accent: '#88BDF2',
+  darkBase: '#384959',
+  background: '#1E2A38',
+  card: '#2A3F54',
+  text: '#FFFFFF',
+  textSecondary: '#A8C5DA',
+};
+
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <Tabs
         screenOptions={{
-          tabBarActiveTintColor: '#FF6B35',
-          tabBarInactiveTintColor: '#8E8E93',
+          tabBarActiveTintColor: COLORS.accent,
+          tabBarInactiveTintColor: COLORS.textSecondary,
           tabBarStyle: styles.tabBar,
           tabBarLabelStyle: styles.tabBarLabel,
           headerStyle: styles.header,
           headerTitleStyle: styles.headerTitle,
-          headerTintColor: '#FFFFFF',
+          headerTintColor: COLORS.text,
         }}
       >
         <Tabs.Screen
@@ -23,7 +35,7 @@ export default function RootLayout() {
           options={{
             title: 'Dashboard',
             tabBarIcon: ({ color, size }) => (
-              <Ionicons name="grid-outline" size={size} color={color} />
+              <Ionicons name="grid" size={size} color={color} />
             ),
           }}
         />
@@ -32,7 +44,7 @@ export default function RootLayout() {
           options={{
             title: 'Members',
             tabBarIcon: ({ color, size }) => (
-              <Ionicons name="people-outline" size={size} color={color} />
+              <Ionicons name="people" size={size} color={color} />
             ),
           }}
         />
@@ -41,7 +53,7 @@ export default function RootLayout() {
           options={{
             title: 'Search',
             tabBarIcon: ({ color, size }) => (
-              <Ionicons name="search-outline" size={size} color={color} />
+              <Ionicons name="search" size={size} color={color} />
             ),
           }}
         />
@@ -50,37 +62,15 @@ export default function RootLayout() {
           options={{
             title: 'Inventory',
             tabBarIcon: ({ color, size }) => (
-              <Ionicons name="cube-outline" size={size} color={color} />
+              <Ionicons name="cube" size={size} color={color} />
             ),
           }}
         />
-        <Tabs.Screen
-          name="reports"
-          options={{
-            title: 'Reports',
-            tabBarIcon: ({ color, size }) => (
-              <Ionicons name="bar-chart-outline" size={size} color={color} />
-            ),
-          }}
-        />
-        <Tabs.Screen
-          name="staff"
-          options={{
-            href: null,
-          }}
-        />
-        <Tabs.Screen
-          name="defaulters"
-          options={{
-            href: null,
-          }}
-        />
-        <Tabs.Screen
-          name="settings"
-          options={{
-            href: null,
-          }}
-        />
+        {/* Hidden screens - accessible via navigation but not in tab bar */}
+        <Tabs.Screen name="staff" options={{ href: null }} />
+        <Tabs.Screen name="defaulters" options={{ href: null }} />
+        <Tabs.Screen name="settings" options={{ href: null }} />
+        <Tabs.Screen name="reports" options={{ href: null }} />
       </Tabs>
     </SafeAreaProvider>
   );
@@ -88,22 +78,22 @@ export default function RootLayout() {
 
 const styles = StyleSheet.create({
   tabBar: {
-    backgroundColor: '#1C1C1E',
-    borderTopColor: '#38383A',
+    backgroundColor: COLORS.darkBase,
+    borderTopColor: COLORS.primary + '30',
     borderTopWidth: 1,
     height: 85,
     paddingBottom: 20,
     paddingTop: 10,
   },
   tabBarLabel: {
-    fontSize: 10,
-    fontWeight: '500',
+    fontSize: 11,
+    fontWeight: '600',
   },
   header: {
-    backgroundColor: '#1C1C1E',
+    backgroundColor: COLORS.darkBase,
   },
   headerTitle: {
-    color: '#FFFFFF',
+    color: COLORS.text,
     fontWeight: '600',
   },
 });

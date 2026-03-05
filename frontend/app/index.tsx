@@ -16,32 +16,58 @@ import axios from 'axios';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 
+const COLORS = {
+  primary: '#6A89A7',
+  secondary: '#BDDDFC',
+  accent: '#88BDF2',
+  darkBase: '#384959',
+  background: '#1E2A38',
+  card: '#2A3F54',
+  text: '#FFFFFF',
+  textSecondary: '#A8C5DA',
+  success: '#4CAF50',
+  warning: '#FF9800',
+  error: '#F44336',
+};
+
 interface DashboardStats {
   total_members: number;
   active_members: number;
   inactive_members: number;
   expiring_soon: number;
   expired_members: number;
-  defaulters_with_dues: number;
+  members_with_dues: number;
   total_staff: number;
-  total_outstanding: number;
-  total_advance: number;
-  total_inventory_value: number;
-  monthly_revenue: number;
 }
+
+interface FinancialOverview {
+  month: number;
+  year: number;
+  total_amount_received: number;
+  total_due_amount: number;
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 export default function Dashboard() {
   const router = useRouter();
   const [stats, setStats] = useState<DashboardStats | null>(null);
+  const [financial, setFinancial] = useState<FinancialOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
+  const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
 
-  const fetchStats = async () => {
+  const fetchData = async () => {
     try {
-      const response = await axios.get(`${BACKEND_URL}/api/dashboard`);
-      setStats(response.data);
+      const [statsRes, financialRes] = await Promise.all([
+        axios.get(`${BACKEND_URL}/api/dashboard`),
+        axios.get(`${BACKEND_URL}/api/financial?month=${selectedMonth}&year=${selectedYear}`)
+      ]);
+      setStats(statsRes.data);
+      setFinancial(financialRes.data);
     } catch (error) {
-      console.error('Error fetching dashboard stats:', error);
+      console.error('Error fetching data:', error);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -50,155 +76,163 @@ export default function Dashboard() {
 
   useFocusEffect(
     useCallback(() => {
-      fetchStats();
-    }, [])
+      fetchData();
+    }, [selectedMonth, selectedYear])
   );
 
   const onRefresh = () => {
     setRefreshing(true);
-    fetchStats();
+    fetchData();
+  };
+
+  const navigateToMembers = (filter: string) => {
+    router.push({ pathname: '/members', params: { filter } });
   };
 
   if (loading) {
     return (
-      <LinearGradient colors={['#0F0F23', '#1A1A2E', '#16213E']} style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#00D9FF" />
+      <LinearGradient colors={[COLORS.background, COLORS.darkBase]} style={styles.loadingContainer}>
+        <ActivityIndicator size="large" color={COLORS.accent} />
       </LinearGradient>
     );
   }
 
   return (
-    <LinearGradient colors={['#0F0F23', '#1A1A2E', '#16213E']} style={styles.container}>
+    <LinearGradient colors={[COLORS.background, COLORS.darkBase]} style={styles.container}>
       <SafeAreaView style={styles.safeArea} edges={['bottom']}>
         <ScrollView
           contentContainerStyle={styles.scrollContent}
-          refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#00D9FF" />
-          }
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={COLORS.accent} />}
         >
-          <Text style={styles.welcomeText}>Dashboard</Text>
-          <Text style={styles.subtitle}>Gym Overview</Text>
+          <Text style={styles.title}>Dashboard</Text>
+          <Text style={styles.subtitle}>Gym Admin Overview</Text>
 
-          {/* Member Stats Section */}
+          {/* Member Statistics */}
           <View style={styles.sectionHeader}>
-            <Ionicons name="people" size={20} color="#00D9FF" />
+            <Ionicons name="people" size={18} color={COLORS.accent} />
             <Text style={styles.sectionTitle}>Member Statistics</Text>
           </View>
 
           <View style={styles.statsGrid}>
-            <GlassCard
-              title="Total Members"
+            <StatCard
+              title="Total"
               value={stats?.total_members || 0}
               icon="people"
-              gradient={['#667eea', '#764ba2']}
+              color={COLORS.primary}
+              onPress={() => navigateToMembers('all')}
             />
-            <GlassCard
+            <StatCard
               title="Active"
               value={stats?.active_members || 0}
               icon="checkmark-circle"
-              gradient={['#11998e', '#38ef7d']}
+              color={COLORS.success}
+              onPress={() => navigateToMembers('active')}
             />
-            <GlassCard
+            <StatCard
               title="Inactive"
               value={stats?.inactive_members || 0}
               icon="pause-circle"
-              gradient={['#6c5ce7', '#a29bfe']}
+              color={COLORS.textSecondary}
+              onPress={() => navigateToMembers('inactive')}
             />
-            <GlassCard
-              title="Expiring Soon"
+            <StatCard
+              title="Expiring"
               value={stats?.expiring_soon || 0}
               icon="time"
-              gradient={['#f093fb', '#f5576c']}
-              onPress={() => router.push('/search')}
+              color={COLORS.warning}
+              onPress={() => navigateToMembers('expiring')}
             />
-            <GlassCard
+            <StatCard
               title="Expired"
               value={stats?.expired_members || 0}
               icon="alert-circle"
-              gradient={['#fc4a1a', '#f7b733']}
+              color={COLORS.error}
+              onPress={() => navigateToMembers('expired')}
             />
-            <GlassCard
+            <StatCard
               title="With Dues"
-              value={stats?.defaulters_with_dues || 0}
+              value={stats?.members_with_dues || 0}
               icon="wallet"
-              gradient={['#ee0979', '#ff6a00']}
-              onPress={() => router.push('/defaulters')}
+              color="#E91E63"
+              onPress={() => navigateToMembers('dues')}
             />
           </View>
 
           {/* Financial Overview */}
           <View style={styles.sectionHeader}>
-            <Ionicons name="cash" size={20} color="#00D9FF" />
+            <Ionicons name="cash" size={18} color={COLORS.accent} />
             <Text style={styles.sectionTitle}>Financial Overview</Text>
           </View>
 
-          <View style={styles.financeCard}>
-            <View style={styles.financeRow}>
-              <View style={styles.financeItem}>
-                <Text style={styles.financeLabel}>Outstanding Dues</Text>
-                <Text style={[styles.financeValue, { color: '#ff6b6b' }]}>
-                  ₹{(stats?.total_outstanding || 0).toLocaleString()}
+          {/* Month/Year Selector */}
+          <View style={styles.monthSelector}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              {MONTHS.map((month, index) => (
+                <TouchableOpacity
+                  key={month}
+                  style={[
+                    styles.monthChip,
+                    selectedMonth === index + 1 && styles.monthChipActive
+                  ]}
+                  onPress={() => setSelectedMonth(index + 1)}
+                >
+                  <Text style={[
+                    styles.monthChipText,
+                    selectedMonth === index + 1 && styles.monthChipTextActive
+                  ]}>{month}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+
+          <View style={styles.financialCard}>
+            <View style={styles.financialRow}>
+              <View style={styles.financialItem}>
+                <Ionicons name="arrow-down-circle" size={28} color={COLORS.success} />
+                <Text style={styles.financialLabel}>Amount Received</Text>
+                <Text style={[styles.financialValue, { color: COLORS.success }]}>
+                  ₹{(financial?.total_amount_received || 0).toLocaleString()}
                 </Text>
               </View>
-              <View style={styles.financeDivider} />
-              <View style={styles.financeItem}>
-                <Text style={styles.financeLabel}>Advance Received</Text>
-                <Text style={[styles.financeValue, { color: '#51cf66' }]}>
-                  ₹{(stats?.total_advance || 0).toLocaleString()}
+              <View style={styles.financialDivider} />
+              <TouchableOpacity 
+                style={styles.financialItem}
+                onPress={() => navigateToMembers('dues')}
+              >
+                <Ionicons name="arrow-up-circle" size={28} color={COLORS.error} />
+                <Text style={styles.financialLabel}>Total Due</Text>
+                <Text style={[styles.financialValue, { color: COLORS.error }]}>
+                  ₹{(financial?.total_due_amount || 0).toLocaleString()}
                 </Text>
-              </View>
-            </View>
-            <View style={styles.financeRow}>
-              <View style={styles.financeItem}>
-                <Text style={styles.financeLabel}>Monthly Revenue</Text>
-                <Text style={[styles.financeValue, { color: '#00D9FF' }]}>
-                  ₹{(stats?.monthly_revenue || 0).toLocaleString()}
-                </Text>
-              </View>
-              <View style={styles.financeDivider} />
-              <View style={styles.financeItem}>
-                <Text style={styles.financeLabel}>Inventory Value</Text>
-                <Text style={[styles.financeValue, { color: '#ffd43b' }]}>
-                  ₹{(stats?.total_inventory_value || 0).toLocaleString()}
-                </Text>
-              </View>
+              </TouchableOpacity>
             </View>
           </View>
 
           {/* Quick Actions */}
           <View style={styles.sectionHeader}>
-            <Ionicons name="flash" size={20} color="#00D9FF" />
+            <Ionicons name="flash" size={18} color={COLORS.accent} />
             <Text style={styles.sectionTitle}>Quick Actions</Text>
           </View>
 
           <View style={styles.actionsRow}>
-            <TouchableOpacity style={styles.actionCard} onPress={() => router.push('/staff')}>
-              <LinearGradient colors={['rgba(102, 126, 234, 0.3)', 'rgba(118, 75, 162, 0.3)']} style={styles.actionGradient}>
-                <Ionicons name="people" size={28} color="#667eea" />
-                <Text style={styles.actionText}>Staff</Text>
-              </LinearGradient>
-            </TouchableOpacity>
             <TouchableOpacity style={styles.actionCard} onPress={() => router.push('/defaulters')}>
-              <LinearGradient colors={['rgba(238, 9, 121, 0.3)', 'rgba(255, 106, 0, 0.3)']} style={styles.actionGradient}>
-                <Ionicons name="warning" size={28} color="#ee0979" />
-                <Text style={styles.actionText}>Defaulters</Text>
-              </LinearGradient>
+              <View style={[styles.actionIcon, { backgroundColor: COLORS.error + '20' }]}>
+                <Ionicons name="warning" size={24} color={COLORS.error} />
+              </View>
+              <Text style={styles.actionText}>Defaulters</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.actionCard} onPress={() => router.push('/staff')}>
+              <View style={[styles.actionIcon, { backgroundColor: COLORS.primary + '20' }]}>
+                <Ionicons name="person" size={24} color={COLORS.primary} />
+              </View>
+              <Text style={styles.actionText}>Staff ({stats?.total_staff || 0})</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.actionCard} onPress={() => router.push('/settings')}>
-              <LinearGradient colors={['rgba(0, 217, 255, 0.3)', 'rgba(0, 150, 199, 0.3)']} style={styles.actionGradient}>
-                <Ionicons name="settings" size={28} color="#00D9FF" />
-                <Text style={styles.actionText}>Settings</Text>
-              </LinearGradient>
+              <View style={[styles.actionIcon, { backgroundColor: COLORS.accent + '20' }]}>
+                <Ionicons name="settings" size={24} color={COLORS.accent} />
+              </View>
+              <Text style={styles.actionText}>Settings</Text>
             </TouchableOpacity>
-          </View>
-
-          {/* Staff Count */}
-          <View style={styles.staffCard}>
-            <View style={styles.staffInfo}>
-              <Ionicons name="person" size={24} color="#00D9FF" />
-              <Text style={styles.staffLabel}>Total Staff Members</Text>
-            </View>
-            <Text style={styles.staffValue}>{stats?.total_staff || 0}</Text>
           </View>
         </ScrollView>
       </SafeAreaView>
@@ -206,31 +240,20 @@ export default function Dashboard() {
   );
 }
 
-function GlassCard({
-  title,
-  value,
-  icon,
-  gradient,
-  onPress,
-}: {
+function StatCard({ title, value, icon, color, onPress }: {
   title: string;
   value: number;
   icon: keyof typeof Ionicons.glyphMap;
-  gradient: string[];
-  onPress?: () => void;
+  color: string;
+  onPress: () => void;
 }) {
   return (
-    <TouchableOpacity style={styles.glassCard} onPress={onPress} disabled={!onPress}>
-      <LinearGradient
-        colors={['rgba(255,255,255,0.1)', 'rgba(255,255,255,0.05)']}
-        style={styles.glassInner}
-      >
-        <LinearGradient colors={gradient} style={styles.iconBg}>
-          <Ionicons name={icon} size={22} color="#FFFFFF" />
-        </LinearGradient>
-        <Text style={styles.cardValue}>{value}</Text>
-        <Text style={styles.cardTitle}>{title}</Text>
-      </LinearGradient>
+    <TouchableOpacity style={styles.statCard} onPress={onPress} activeOpacity={0.7}>
+      <View style={[styles.statIcon, { backgroundColor: color + '20' }]}>
+        <Ionicons name={icon} size={20} color={color} />
+      </View>
+      <Text style={styles.statValue}>{value}</Text>
+      <Text style={styles.statTitle}>{title}</Text>
     </TouchableOpacity>
   );
 }
@@ -240,56 +263,59 @@ const styles = StyleSheet.create({
   safeArea: { flex: 1 },
   loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   scrollContent: { padding: 16, paddingBottom: 32 },
-  welcomeText: { fontSize: 32, fontWeight: 'bold', color: '#FFFFFF', marginBottom: 4 },
-  subtitle: { fontSize: 16, color: 'rgba(255,255,255,0.6)', marginBottom: 24 },
-  sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12, marginTop: 8 },
-  sectionTitle: { fontSize: 16, fontWeight: '600', color: 'rgba(255,255,255,0.9)' },
+  title: { fontSize: 28, fontWeight: 'bold', color: COLORS.text },
+  subtitle: { fontSize: 14, color: COLORS.textSecondary, marginBottom: 20 },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16, marginBottom: 12 },
+  sectionTitle: { fontSize: 16, fontWeight: '600', color: COLORS.text },
   statsGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
-  glassCard: { width: '31%', marginBottom: 12, borderRadius: 16, overflow: 'hidden' },
-  glassInner: {
+  statCard: {
+    width: '31%',
+    backgroundColor: COLORS.card,
+    borderRadius: 16,
     padding: 12,
     alignItems: 'center',
-    borderRadius: 16,
+    marginBottom: 10,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: COLORS.primary + '20',
   },
-  iconBg: { width: 44, height: 44, borderRadius: 22, justifyContent: 'center', alignItems: 'center', marginBottom: 8 },
-  cardValue: { fontSize: 24, fontWeight: 'bold', color: '#FFFFFF' },
-  cardTitle: { fontSize: 10, color: 'rgba(255,255,255,0.7)', marginTop: 4, textAlign: 'center' },
-  financeCard: {
-    backgroundColor: 'rgba(255,255,255,0.08)',
+  statIcon: { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center', marginBottom: 8 },
+  statValue: { fontSize: 22, fontWeight: 'bold', color: COLORS.text },
+  statTitle: { fontSize: 11, color: COLORS.textSecondary, marginTop: 4 },
+  monthSelector: { marginBottom: 12 },
+  monthChip: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+    backgroundColor: COLORS.card,
+    marginRight: 8,
+    borderWidth: 1,
+    borderColor: COLORS.primary + '30',
+  },
+  monthChipActive: { backgroundColor: COLORS.accent, borderColor: COLORS.accent },
+  monthChipText: { fontSize: 14, color: COLORS.textSecondary },
+  monthChipTextActive: { color: COLORS.darkBase, fontWeight: '600' },
+  financialCard: {
+    backgroundColor: COLORS.card,
     borderRadius: 20,
     padding: 20,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-    marginBottom: 16,
+    borderColor: COLORS.primary + '20',
   },
-  financeRow: { flexDirection: 'row', marginBottom: 16 },
-  financeItem: { flex: 1, alignItems: 'center' },
-  financeDivider: { width: 1, backgroundColor: 'rgba(255,255,255,0.1)' },
-  financeLabel: { fontSize: 12, color: 'rgba(255,255,255,0.6)', marginBottom: 4 },
-  financeValue: { fontSize: 22, fontWeight: 'bold' },
-  actionsRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 16 },
-  actionCard: { width: '31%', borderRadius: 16, overflow: 'hidden' },
-  actionGradient: {
-    padding: 16,
-    alignItems: 'center',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-  },
-  actionText: { fontSize: 12, color: 'rgba(255,255,255,0.9)', marginTop: 8, fontWeight: '500' },
-  staffCard: {
-    backgroundColor: 'rgba(255,255,255,0.08)',
+  financialRow: { flexDirection: 'row', alignItems: 'center' },
+  financialItem: { flex: 1, alignItems: 'center' },
+  financialDivider: { width: 1, height: 60, backgroundColor: COLORS.primary + '30' },
+  financialLabel: { fontSize: 12, color: COLORS.textSecondary, marginTop: 8 },
+  financialValue: { fontSize: 22, fontWeight: 'bold', marginTop: 4 },
+  actionsRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  actionCard: {
+    width: '31%',
+    backgroundColor: COLORS.card,
     borderRadius: 16,
     padding: 16,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: COLORS.primary + '20',
   },
-  staffInfo: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  staffLabel: { fontSize: 16, color: 'rgba(255,255,255,0.9)' },
-  staffValue: { fontSize: 28, fontWeight: 'bold', color: '#00D9FF' },
+  actionIcon: { width: 48, height: 48, borderRadius: 24, justifyContent: 'center', alignItems: 'center', marginBottom: 8 },
+  actionText: { fontSize: 12, color: COLORS.text, fontWeight: '500' },
 });

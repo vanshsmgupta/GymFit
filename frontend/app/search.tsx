@@ -8,6 +8,7 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Linking,
+  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -17,25 +18,40 @@ import { format } from 'date-fns';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 
+const COLORS = {
+  primary: '#6A89A7',
+  secondary: '#BDDDFC',
+  accent: '#88BDF2',
+  darkBase: '#384959',
+  background: '#1E2A38',
+  card: '#2A3F54',
+  text: '#FFFFFF',
+  textSecondary: '#A8C5DA',
+  success: '#4CAF50',
+  warning: '#FF9800',
+  error: '#F44336',
+};
+
 interface Member {
   id: string;
   member_id: string;
   name: string;
   phone: string;
-  email: string;
   plan_end_date: string;
-  pending_amount: number;
+  outstanding_balance: number;
   advance_amount: number;
   is_active: boolean;
   steam_bath_enabled: boolean;
-  status: 'active' | 'expiring' | 'expired';
+  status: string;
+  profile_photo: string | null;
+  whatsapp_link_due: string | null;
+  whatsapp_link_expiry: string | null;
 }
 
 interface Filters {
-  isActive: boolean | null;
-  hasPaymentDue: boolean | null;
-  expiringSoon: boolean | null;
-  steamBathEnabled: boolean | null;
+  status: string | null;
+  hasDues: boolean | null;
+  steamBath: boolean | null;
 }
 
 export default function SearchScreen() {
@@ -44,10 +60,9 @@ export default function SearchScreen() {
   const [loading, setLoading] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
   const [filters, setFilters] = useState<Filters>({
-    isActive: null,
-    hasPaymentDue: null,
-    expiringSoon: null,
-    steamBathEnabled: null,
+    status: null,
+    hasDues: null,
+    steamBath: null,
   });
 
   const searchMembers = async () => {
@@ -55,10 +70,9 @@ export default function SearchScreen() {
     try {
       const params = new URLSearchParams();
       if (searchQuery) params.append('query', searchQuery);
-      if (filters.isActive !== null) params.append('is_active', String(filters.isActive));
-      if (filters.hasPaymentDue !== null) params.append('has_payment_due', String(filters.hasPaymentDue));
-      if (filters.expiringSoon !== null) params.append('expiring_soon', String(filters.expiringSoon));
-      if (filters.steamBathEnabled !== null) params.append('steam_bath_enabled', String(filters.steamBathEnabled));
+      if (filters.status) params.append('status', filters.status);
+      if (filters.hasDues !== null) params.append('has_dues', String(filters.hasDues));
+      if (filters.steamBath !== null) params.append('steam_bath', String(filters.steamBath));
 
       const response = await axios.get(`${BACKEND_URL}/api/members/search?${params.toString()}`);
       setResults(response.data);
@@ -77,120 +91,136 @@ export default function SearchScreen() {
   }, [searchQuery, filters]);
 
   const clearFilters = () => {
-    setFilters({ isActive: null, hasPaymentDue: null, expiringSoon: null, steamBathEnabled: null });
+    setFilters({ status: null, hasDues: null, steamBath: null });
   };
 
   const hasActiveFilters = Object.values(filters).some(v => v !== null);
 
-  const getStatusGradient = (status: string): [string, string] => {
+  const getStatusStyle = (status: string) => {
     switch (status) {
-      case 'active': return ['#11998e', '#38ef7d'];
-      case 'expiring': return ['#f093fb', '#f5576c'];
-      case 'expired': return ['#fc4a1a', '#f7b733'];
-      default: return ['#667eea', '#764ba2'];
+      case 'active': return { bg: COLORS.success + '20', text: COLORS.success };
+      case 'expiring': return { bg: COLORS.warning + '20', text: COLORS.warning };
+      case 'expired': return { bg: COLORS.error + '20', text: COLORS.error };
+      case 'inactive': return { bg: COLORS.textSecondary + '20', text: COLORS.textSecondary };
+      default: return { bg: COLORS.primary + '20', text: COLORS.primary };
     }
   };
 
   const handleCall = (phone: string) => Linking.openURL(`tel:${phone}`);
-  const handleEmail = (email: string) => Linking.openURL(`mailto:${email}`);
+  
+  const handleWhatsApp = (link: string | null) => {
+    if (link) {
+      Linking.openURL(link);
+    }
+  };
 
-  const renderMember = ({ item }: { item: Member }) => (
-    <View style={styles.resultCard}>
-      <LinearGradient colors={['rgba(255,255,255,0.1)', 'rgba(255,255,255,0.05)']} style={styles.cardGradient}>
+  const renderMember = ({ item }: { item: Member }) => {
+    const statusStyle = getStatusStyle(item.status);
+
+    return (
+      <View style={styles.resultCard}>
         <View style={styles.resultHeader}>
-          <View style={styles.resultInfo}>
-            <View style={styles.nameRow}>
-              <Text style={styles.resultName}>{item.name}</Text>
-              {item.steam_bath_enabled && (
-                <View style={styles.steamBadge}>
-                  <Ionicons name="water" size={12} color="#00D9FF" />
-                </View>
-              )}
-              {!item.is_active && (
-                <View style={styles.inactiveBadge}>
-                  <Text style={styles.inactiveBadgeText}>INACTIVE</Text>
-                </View>
-              )}
+          <View style={styles.memberLeft}>
+            {item.profile_photo ? (
+              <Image source={{ uri: item.profile_photo }} style={styles.avatar} />
+            ) : (
+              <View style={styles.avatarPlaceholder}>
+                <Ionicons name="person" size={20} color={COLORS.textSecondary} />
+              </View>
+            )}
+            <View style={styles.resultInfo}>
+              <View style={styles.nameRow}>
+                <Text style={styles.resultName}>{item.name}</Text>
+                {item.steam_bath_enabled && (
+                  <View style={styles.steamBadge}>
+                    <Ionicons name="water" size={12} color={COLORS.accent} />
+                  </View>
+                )}
+              </View>
+              <Text style={styles.resultId}>{item.member_id}</Text>
             </View>
-            <Text style={styles.resultId}>{item.member_id}</Text>
           </View>
-          <LinearGradient colors={getStatusGradient(item.status)} style={styles.statusBadge}>
-            <Text style={styles.statusText}>{item.status.toUpperCase()}</Text>
-          </LinearGradient>
+          <View style={[styles.statusBadge, { backgroundColor: statusStyle.bg }]}>
+            <Text style={[styles.statusText, { color: statusStyle.text }]}>
+              {item.status.toUpperCase()}
+            </Text>
+          </View>
         </View>
 
         <View style={styles.resultDetails}>
           <View style={styles.detailItem}>
-            <Ionicons name="call-outline" size={16} color="rgba(255,255,255,0.6)" />
+            <Ionicons name="call-outline" size={16} color={COLORS.textSecondary} />
             <Text style={styles.detailText}>{item.phone}</Text>
           </View>
           <View style={styles.detailItem}>
-            <Ionicons name="mail-outline" size={16} color="rgba(255,255,255,0.6)" />
-            <Text style={styles.detailText}>{item.email}</Text>
-          </View>
-          <View style={styles.detailItem}>
-            <Ionicons name="calendar-outline" size={16} color="rgba(255,255,255,0.6)" />
+            <Ionicons name="calendar-outline" size={16} color={COLORS.textSecondary} />
             <Text style={styles.detailText}>Expires: {format(new Date(item.plan_end_date), 'dd MMM yyyy')}</Text>
           </View>
-          {item.pending_amount > 0 && (
+          {item.outstanding_balance > 0 && (
             <View style={styles.detailItem}>
-              <Ionicons name="wallet-outline" size={16} color="#ff6b6b" />
-              <Text style={[styles.detailText, { color: '#ff6b6b' }]}>Due: ₹{item.pending_amount}</Text>
+              <Ionicons name="wallet-outline" size={16} color={COLORS.error} />
+              <Text style={[styles.detailText, { color: COLORS.error }]}>Due: ₹{item.outstanding_balance}</Text>
             </View>
           )}
           {item.advance_amount > 0 && (
             <View style={styles.detailItem}>
-              <Ionicons name="wallet-outline" size={16} color="#00D9FF" />
-              <Text style={[styles.detailText, { color: '#00D9FF' }]}>Advance: ₹{item.advance_amount}</Text>
+              <Ionicons name="wallet-outline" size={16} color={COLORS.accent} />
+              <Text style={[styles.detailText, { color: COLORS.accent }]}>Advance: ₹{item.advance_amount}</Text>
             </View>
           )}
         </View>
 
         <View style={styles.resultActions}>
           <TouchableOpacity style={styles.resultActionBtn} onPress={() => handleCall(item.phone)}>
-            <LinearGradient colors={['rgba(81,207,102,0.3)', 'rgba(81,207,102,0.1)']} style={styles.actionGradient}>
-              <Ionicons name="call" size={18} color="#51cf66" />
-              <Text style={[styles.resultActionText, { color: '#51cf66' }]}>Call</Text>
-            </LinearGradient>
+            <Ionicons name="call" size={18} color={COLORS.success} />
+            <Text style={[styles.resultActionText, { color: COLORS.success }]}>Call</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.resultActionBtn} onPress={() => handleEmail(item.email)}>
-            <LinearGradient colors={['rgba(0,217,255,0.3)', 'rgba(0,217,255,0.1)']} style={styles.actionGradient}>
-              <Ionicons name="mail" size={18} color="#00D9FF" />
-              <Text style={[styles.resultActionText, { color: '#00D9FF' }]}>Email</Text>
-            </LinearGradient>
+          <TouchableOpacity 
+            style={[styles.resultActionBtn, !item.whatsapp_link_due && styles.actionBtnDisabled]} 
+            onPress={() => handleWhatsApp(item.whatsapp_link_due)}
+            disabled={!item.whatsapp_link_due}
+          >
+            <Ionicons name="logo-whatsapp" size={18} color={item.whatsapp_link_due ? '#25D366' : COLORS.textSecondary} />
+            <Text style={[styles.resultActionText, { color: item.whatsapp_link_due ? '#25D366' : COLORS.textSecondary }]}>Due Reminder</Text>
+          </TouchableOpacity>
+          <TouchableOpacity 
+            style={[styles.resultActionBtn, !item.whatsapp_link_expiry && styles.actionBtnDisabled]} 
+            onPress={() => handleWhatsApp(item.whatsapp_link_expiry)}
+            disabled={!item.whatsapp_link_expiry}
+          >
+            <Ionicons name="logo-whatsapp" size={18} color={item.whatsapp_link_expiry ? '#25D366' : COLORS.textSecondary} />
+            <Text style={[styles.resultActionText, { color: item.whatsapp_link_expiry ? '#25D366' : COLORS.textSecondary }]}>Expiry Reminder</Text>
           </TouchableOpacity>
         </View>
-      </LinearGradient>
-    </View>
-  );
+      </View>
+    );
+  };
 
   return (
-    <LinearGradient colors={['#0F0F23', '#1A1A2E', '#16213E']} style={styles.container}>
+    <LinearGradient colors={[COLORS.background, COLORS.darkBase]} style={styles.container}>
       <SafeAreaView style={styles.safeArea} edges={['bottom']}>
         <View style={styles.searchContainer}>
           <View style={styles.searchInputContainer}>
-            <Ionicons name="search" size={20} color="rgba(255,255,255,0.5)" />
+            <Ionicons name="search" size={20} color={COLORS.textSecondary} />
             <TextInput
               style={styles.searchInput}
               value={searchQuery}
               onChangeText={setSearchQuery}
               placeholder="Search by name, phone, or ID"
-              placeholderTextColor="rgba(255,255,255,0.4)"
+              placeholderTextColor={COLORS.textSecondary}
             />
             {searchQuery.length > 0 && (
               <TouchableOpacity onPress={() => setSearchQuery('')}>
-                <Ionicons name="close-circle" size={20} color="rgba(255,255,255,0.5)" />
+                <Ionicons name="close-circle" size={20} color={COLORS.textSecondary} />
               </TouchableOpacity>
             )}
           </View>
 
-          <TouchableOpacity onPress={() => setShowFilters(!showFilters)}>
-            <LinearGradient
-              colors={hasActiveFilters ? ['#667eea', '#764ba2'] : ['rgba(255,255,255,0.1)', 'rgba(255,255,255,0.05)']}
-              style={styles.filterToggle}
-            >
-              <Ionicons name="options" size={20} color="#FFFFFF" />
-            </LinearGradient>
+          <TouchableOpacity 
+            style={[styles.filterToggle, hasActiveFilters && styles.filterToggleActive]}
+            onPress={() => setShowFilters(!showFilters)}
+          >
+            <Ionicons name="options" size={20} color={hasActiveFilters ? COLORS.darkBase : COLORS.text} />
           </TouchableOpacity>
         </View>
 
@@ -205,51 +235,59 @@ export default function SearchScreen() {
               )}
             </View>
 
-            <View style={styles.filterRow}>
-              <TouchableOpacity
-                style={[styles.filterChip, filters.isActive === true && styles.filterChipActive]}
-                onPress={() => setFilters({ ...filters, isActive: filters.isActive === true ? null : true })}
-              >
-                <Text style={[styles.filterChipText, filters.isActive === true && styles.filterChipTextActive]}>Active</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.filterChip, filters.isActive === false && styles.filterChipActive]}
-                onPress={() => setFilters({ ...filters, isActive: filters.isActive === false ? null : false })}
-              >
-                <Text style={[styles.filterChipText, filters.isActive === false && styles.filterChipTextActive]}>Inactive</Text>
-              </TouchableOpacity>
+            <View style={styles.filterSection}>
+              <Text style={styles.filterSectionTitle}>Status</Text>
+              <View style={styles.filterRow}>
+                {['active', 'inactive', 'expiring', 'expired'].map((status) => (
+                  <TouchableOpacity
+                    key={status}
+                    style={[styles.filterChip, filters.status === status && styles.filterChipActive]}
+                    onPress={() => setFilters({ ...filters, status: filters.status === status ? null : status })}
+                  >
+                    <Text style={[styles.filterChipText, filters.status === status && styles.filterChipTextActive]}>
+                      {status.charAt(0).toUpperCase() + status.slice(1)}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
             </View>
 
-            <View style={styles.filterRow}>
-              <TouchableOpacity
-                style={[styles.filterChip, filters.hasPaymentDue === true && styles.filterChipActive]}
-                onPress={() => setFilters({ ...filters, hasPaymentDue: filters.hasPaymentDue === true ? null : true })}
-              >
-                <Text style={[styles.filterChipText, filters.hasPaymentDue === true && styles.filterChipTextActive]}>Payment Due</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.filterChip, filters.expiringSoon === true && styles.filterChipActive]}
-                onPress={() => setFilters({ ...filters, expiringSoon: filters.expiringSoon === true ? null : true })}
-              >
-                <Text style={[styles.filterChipText, filters.expiringSoon === true && styles.filterChipTextActive]}>Expiring Soon</Text>
-              </TouchableOpacity>
+            <View style={styles.filterSection}>
+              <Text style={styles.filterSectionTitle}>Payment</Text>
+              <View style={styles.filterRow}>
+                <TouchableOpacity
+                  style={[styles.filterChip, filters.hasDues === true && styles.filterChipActive]}
+                  onPress={() => setFilters({ ...filters, hasDues: filters.hasDues === true ? null : true })}
+                >
+                  <Text style={[styles.filterChipText, filters.hasDues === true && styles.filterChipTextActive]}>Has Dues</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.filterChip, filters.hasDues === false && styles.filterChipActive]}
+                  onPress={() => setFilters({ ...filters, hasDues: filters.hasDues === false ? null : false })}
+                >
+                  <Text style={[styles.filterChipText, filters.hasDues === false && styles.filterChipTextActive]}>No Dues</Text>
+                </TouchableOpacity>
+              </View>
             </View>
 
-            <View style={styles.filterRow}>
-              <TouchableOpacity
-                style={[styles.filterChip, filters.steamBathEnabled === true && styles.filterChipActive]}
-                onPress={() => setFilters({ ...filters, steamBathEnabled: filters.steamBathEnabled === true ? null : true })}
-              >
-                <Ionicons name="water" size={14} color={filters.steamBathEnabled === true ? '#FFFFFF' : '#00D9FF'} />
-                <Text style={[styles.filterChipText, filters.steamBathEnabled === true && styles.filterChipTextActive]}>Steam Bath</Text>
-              </TouchableOpacity>
+            <View style={styles.filterSection}>
+              <Text style={styles.filterSectionTitle}>Amenities</Text>
+              <View style={styles.filterRow}>
+                <TouchableOpacity
+                  style={[styles.filterChip, filters.steamBath === true && styles.filterChipActive]}
+                  onPress={() => setFilters({ ...filters, steamBath: filters.steamBath === true ? null : true })}
+                >
+                  <Ionicons name="water" size={14} color={filters.steamBath === true ? COLORS.darkBase : COLORS.accent} />
+                  <Text style={[styles.filterChipText, filters.steamBath === true && styles.filterChipTextActive]}>Steam Bath</Text>
+                </TouchableOpacity>
+              </View>
             </View>
           </View>
         )}
 
         {loading ? (
           <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" color="#00D9FF" />
+            <ActivityIndicator size="large" color={COLORS.accent} />
           </View>
         ) : (
           <FlatList
@@ -259,7 +297,7 @@ export default function SearchScreen() {
             contentContainerStyle={styles.resultsList}
             ListEmptyComponent={
               <View style={styles.emptyContainer}>
-                <Ionicons name="search" size={64} color="rgba(255,255,255,0.2)" />
+                <Ionicons name="search" size={64} color={COLORS.textSecondary} />
                 <Text style={styles.emptyText}>
                   {searchQuery || hasActiveFilters ? 'No members found' : 'Search for members'}
                 </Text>
@@ -286,63 +324,105 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: COLORS.card,
     borderRadius: 12,
     paddingHorizontal: 16,
     gap: 10,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: COLORS.primary + '20',
   },
-  searchInput: { flex: 1, height: 48, fontSize: 16, color: '#FFFFFF' },
-  filterToggle: { width: 48, height: 48, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
+  searchInput: { flex: 1, height: 48, fontSize: 16, color: COLORS.text },
+  filterToggle: { 
+    width: 48, 
+    height: 48, 
+    borderRadius: 12, 
+    justifyContent: 'center', 
+    alignItems: 'center',
+    backgroundColor: COLORS.card,
+    borderWidth: 1,
+    borderColor: COLORS.primary + '20',
+  },
+  filterToggleActive: { backgroundColor: COLORS.accent },
   filtersContainer: {
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: COLORS.card,
     marginHorizontal: 16,
     borderRadius: 16,
     padding: 16,
     marginBottom: 8,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: COLORS.primary + '20',
   },
   filtersHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
-  filtersTitle: { fontSize: 16, fontWeight: '600', color: '#FFFFFF' },
-  clearFilters: { fontSize: 14, color: '#00D9FF' },
-  filterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8 },
+  filtersTitle: { fontSize: 16, fontWeight: '600', color: COLORS.text },
+  clearFilters: { fontSize: 14, color: COLORS.accent },
+  filterSection: { marginBottom: 12 },
+  filterSectionTitle: { fontSize: 13, color: COLORS.textSecondary, marginBottom: 8 },
+  filterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   filterChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: COLORS.darkBase,
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 20,
   },
-  filterChipActive: { backgroundColor: '#667eea' },
-  filterChipText: { fontSize: 14, color: 'rgba(255,255,255,0.7)' },
-  filterChipTextActive: { color: '#FFFFFF' },
+  filterChipActive: { backgroundColor: COLORS.accent },
+  filterChipText: { fontSize: 14, color: COLORS.textSecondary },
+  filterChipTextActive: { color: COLORS.darkBase, fontWeight: '600' },
   loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   resultsList: { padding: 16, paddingTop: 8 },
-  resultsCount: { fontSize: 14, color: 'rgba(255,255,255,0.6)', marginBottom: 12 },
-  resultCard: { marginBottom: 12, borderRadius: 16, overflow: 'hidden' },
-  cardGradient: { padding: 16, borderRadius: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
+  resultsCount: { fontSize: 14, color: COLORS.textSecondary, marginBottom: 12 },
+  resultCard: { 
+    backgroundColor: COLORS.card, 
+    marginBottom: 12, 
+    borderRadius: 16, 
+    padding: 16,
+    borderWidth: 1, 
+    borderColor: COLORS.primary + '20',
+  },
   resultHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 },
-  resultInfo: { flex: 1 },
+  memberLeft: { flexDirection: 'row', flex: 1, alignItems: 'center' },
+  avatar: { width: 44, height: 44, borderRadius: 22 },
+  avatarPlaceholder: { 
+    width: 44, 
+    height: 44, 
+    borderRadius: 22, 
+    backgroundColor: COLORS.darkBase, 
+    justifyContent: 'center', 
+    alignItems: 'center' 
+  },
+  resultInfo: { marginLeft: 12, flex: 1 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  resultName: { fontSize: 18, fontWeight: '600', color: '#FFFFFF' },
-  steamBadge: { backgroundColor: 'rgba(0,217,255,0.2)', padding: 4, borderRadius: 4 },
-  inactiveBadge: { backgroundColor: 'rgba(134,142,150,0.3)', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 4 },
-  inactiveBadgeText: { fontSize: 10, color: '#868e96', fontWeight: '600' },
-  resultId: { fontSize: 12, color: '#ffd43b', marginTop: 2 },
-  statusBadge: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 12 },
-  statusText: { fontSize: 11, fontWeight: '700', color: '#FFFFFF' },
-  resultDetails: { borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.1)', paddingTop: 12, gap: 8 },
+  resultName: { fontSize: 16, fontWeight: '600', color: COLORS.text },
+  steamBadge: { backgroundColor: COLORS.accent + '30', padding: 4, borderRadius: 4 },
+  resultId: { fontSize: 11, color: COLORS.accent, marginTop: 2 },
+  statusBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
+  statusText: { fontSize: 10, fontWeight: '700' },
+  resultDetails: { borderTopWidth: 1, borderTopColor: COLORS.primary + '20', paddingTop: 12, gap: 8 },
   detailItem: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  detailText: { fontSize: 14, color: 'rgba(255,255,255,0.8)' },
-  resultActions: { flexDirection: 'row', gap: 12, marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.1)' },
-  resultActionBtn: { flex: 1, borderRadius: 10, overflow: 'hidden' },
-  actionGradient: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 10, gap: 6 },
-  resultActionText: { fontSize: 14, fontWeight: '500' },
+  detailText: { fontSize: 14, color: COLORS.textSecondary },
+  resultActions: { 
+    flexDirection: 'row', 
+    gap: 8, 
+    marginTop: 12, 
+    paddingTop: 12, 
+    borderTopWidth: 1, 
+    borderTopColor: COLORS.primary + '20',
+  },
+  resultActionBtn: { 
+    flex: 1, 
+    flexDirection: 'row',
+    alignItems: 'center', 
+    justifyContent: 'center', 
+    paddingVertical: 10, 
+    gap: 4,
+    backgroundColor: COLORS.darkBase,
+    borderRadius: 10,
+  },
+  actionBtnDisabled: { opacity: 0.5 },
+  resultActionText: { fontSize: 11, fontWeight: '500' },
   emptyContainer: { alignItems: 'center', justifyContent: 'center', paddingTop: 80 },
-  emptyText: { fontSize: 18, color: '#FFFFFF', marginTop: 16 },
-  emptySubText: { fontSize: 14, color: 'rgba(255,255,255,0.5)', marginTop: 8, textAlign: 'center' },
+  emptyText: { fontSize: 18, color: COLORS.text, marginTop: 16 },
+  emptySubText: { fontSize: 14, color: COLORS.textSecondary, marginTop: 8, textAlign: 'center' },
 });
